@@ -1142,10 +1142,8 @@ internal class Program
             if (ownerHwnd != IntPtr.Zero)
             {
                 int exStyle = GetWindowLong32(dlgHwnd, -20); SetWindowLong32(dlgHwnd, -20, (IntPtr)(exStyle & ~0x00040000)); SetWindowLong32(dlgHwnd, -8, ownerHwnd);
-                EnableWindow(ownerHwnd, false);
                 dlg.Closing += (_, _) =>
                 {
-                    EnableWindow(ownerHwnd, true);
                     uint ownThread = GetWindowThreadProcessId(ownerHwnd, out _);
                     uint myThread = GetCurrentThreadId();
                     if (ownThread != 0 && ownThread != myThread)
@@ -1215,11 +1213,83 @@ internal class Program
         return "";
     }
 
+    private delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] private struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public POINT pt; }
+    [StructLayout(LayoutKind.Sequential)] private struct MSLLHOOKSTRUCT { public POINT pt; public uint mouseData, flags, time; public IntPtr dwExtraInfo; }
+    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
+    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
+    [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern sbyte GetMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? lpModuleName);
+
+    private static LowLevelMouseProc? _pdcMouseHookDelegate;
+
+    private static bool IstAufPdcMailButton(POINT pt)
+    {
+        IntPtr h = FindeSichtbaresPdcFenster();
+        if (h == IntPtr.Zero) return false;
+        var origin = new POINT { X = 0, Y = 0 };
+        if (!ClientToScreen(h, ref origin)) return false;
+        double scale = 1.0;
+        try { uint dpi = GetDpiForWindow(h); if (dpi > 0) scale = dpi / 96.0; } catch { }
+        double cx = (pt.X - origin.X) / scale;
+        double cy = (pt.Y - origin.Y) / scale;
+        return cx >= 22 && cx <= 54 && cy >= 0 && cy <= 34;
+    }
+
+    private static void StartePdcMailButtonHook()
+    {
+        var t = new Thread(() =>
+        {
+            IntPtr hookId = IntPtr.Zero;
+            bool mailBtnDown = false;
+            _pdcMouseHookDelegate = (nCode, wParam, lParam) =>
+            {
+                int msg = wParam.ToInt32();
+                if (nCode >= 0 && (msg == 0x0201 || msg == 0x0202))
+                {
+                    var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+                    bool hit = IstAufPdcMailButton(info.pt);
+                    if (msg == 0x0201)
+                    {
+                        mailBtnDown = hit;
+                        if (hit && !IstOutlookAktiv()) return (IntPtr)1;
+                    }
+                    else if (msg == 0x0202)
+                    {
+                        bool warDown = mailBtnDown;
+                        mailBtnDown = false;
+                        if (warDown && hit)
+                        {
+                            if (!IstOutlookAktiv())
+                            {
+                                Dispatcher.UIThread.Post(() => { var f = new FehlerDialog("Outlook l\u00E4uft nicht", [new FehlerEintrag("Outlook", "Microsoft Outlook ist nicht gestartet. Bitte starten Sie Outlook und versuchen Sie es erneut.")]); ZeigeDialogVorPdc(f); });
+                                return (IntPtr)1;
+                            }
+                            _pdcExportAktiv = true;
+                            Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
+                        }
+                    }
+                }
+                return CallNextHookEx(hookId, nCode, wParam, lParam);
+            };
+            using var p = Process.GetCurrentProcess();
+            using var m = p.MainModule!;
+            hookId = SetWindowsHookEx(14, _pdcMouseHookDelegate, GetModuleHandle(m.ModuleName), 0);
+            while (GetMessage(out _, IntPtr.Zero, 0, 0) > 0) { }
+        }) { IsBackground = true };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+    }
+
     private static string LadeArchivRoot() { try { var f = Path.Combine(AppContext.BaseDirectory, "appsettings.json"); if (!File.Exists(f)) File.WriteAllText(f, """{"ArchivRootPfad": "C:\\scan"}"""); using var d = System.Text.Json.JsonDocument.Parse(File.ReadAllText(f)); return d.RootElement.GetProperty("ArchivRootPfad").GetString() ?? @"C:\scan"; } catch { return @"C:\scan"; } }
     private static int StarteTempWatcher(string connStr)
     {
         var initPdc = FindeSichtbaresPdcFenster(); if (initPdc != IntPtr.Zero) EnableWindow(initPdc, true);
         _ = Task.Run(UeberwacheOutlookProzesseAsync);
+        StartePdcMailButtonHook();
         StarteEchtzeitOutlookBlocker();
         Task.Run(VerwalteOutlookNachrichtenFenster);
         string tempDir = Path.GetTempPath();
