@@ -3,7 +3,7 @@ $appDir = "C:\MyProjects\Development\xrechnungen\xrechnung"
 $helpDir = "C:\MyProjects\Development\xrechnungen\xrechnung-helper"
 $exePath = "$appDir\bin\XRechnungEmbedder.exe"
 
-Get-Process -Name "XRechnungEmbedder" -ErrorAction SilentlyContinue | Stop-Process -Force
+taskkill /F /IM XRechnungEmbedder.exe 2>$null | Out-Null
 Start-Sleep -Milliseconds 300
 
 $props = "$appDir\Directory.Build.props"
