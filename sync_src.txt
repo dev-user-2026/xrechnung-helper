@@ -977,21 +977,31 @@ internal class Program
     {
         if (IstOutlookAktiv()) return true;
         OutlookHintergrundStartAktiv = true;
+        IntPtr callerHwnd = GetForegroundWindow();
         try
         {
             using var p = Process.Start(new ProcessStartInfo("outlook.exe") { UseShellExecute = true });
             try { p?.WaitForInputIdle(5000); } catch { }
-            for (int i = 0; i < 80; i++)
+            for (int i = 0; i < 100; i++)
             {
                 await Task.Delay(100);
                 IntPtr h = FindeOutlookHauptfenster();
                 if (h != IntPtr.Zero && IsWindowVisible(h))
                 {
+                    bool bereit = false;
+                    try
+                    {
+                        Type? t = Type.GetTypeFromProgID("Outlook.Application");
+                        if (t != null) { dynamic? app = Activator.CreateInstance(t); bereit = app?.ActiveExplorer() != null; }
+                    }
+                    catch { }
+                    if (!bereit && i < 30) continue;
+
+                    await Task.Delay(500);
+                    ShowWindow(h, 4); // SW_SHOWNOACTIVATE (normal sichtbar, nicht minimiert)
                     IntPtr pdcMain = FindePdcHauptfenster();
                     SetWindowPos(h, pdcMain != IntPtr.Zero ? pdcMain : (IntPtr)1, 0, 0, 0, 0, 0x0013);
-                    await Task.Delay(1200);
-                    pdcMain = FindePdcHauptfenster();
-                    SetWindowPos(h, pdcMain != IntPtr.Zero ? pdcMain : (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                    if (callerHwnd != IntPtr.Zero) SetForegroundWindow(callerHwnd);
                     return true;
                 }
             }
