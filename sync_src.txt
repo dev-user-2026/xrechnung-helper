@@ -209,6 +209,12 @@ public class MailProxyDialog : Window
 
         btnSenden.Click += async (_, _) =>
         {
+            if (System.Diagnostics.Process.GetProcessesByName("OUTLOOK").Length == 0)
+            {
+                var errOut = new SendenFehlerDialog("Outlook l\u00E4uft nicht", "Microsoft Outlook ist nicht gestartet. Bitte starten Sie Outlook und versuchen Sie es erneut.", "");
+                await ZeigeUnterDialog(errOut);
+                return;
+            }
             string an = (txtAn.Text ?? "").Trim();
             if (string.IsNullOrEmpty(an))
             {
@@ -420,6 +426,8 @@ public class MailProxyDialog : Window
     }
     private static void SendeUeberOutlookCom(string to, string subject, string body, string attachmentPath)
     {
+        if (System.Diagnostics.Process.GetProcessesByName("OUTLOOK").Length == 0)
+            throw new InvalidOperationException("Microsoft Outlook ist nicht gestartet.");
         Type? outlookType = Type.GetTypeFromProgID("Outlook.Application");
         if (outlookType == null) throw new InvalidOperationException("Outlook ist auf diesem PC nicht registriert.");
 
@@ -953,40 +961,7 @@ internal class Program
         return gefunden;
     }
 
-    private static void StelleOutlookMinimiertSicher()
-    {
-        try
-        {
-            IntPtr h = FindeOutlookHauptfenster();
-            if (h != IntPtr.Zero) { ShowWindow(h, 7); return; }
-
-            Type? t = Type.GetTypeFromProgID("Outlook.Application");
-            if (t == null) return;
-            dynamic? app = Activator.CreateInstance(t);
-            dynamic? ns = app?.GetNamespace("MAPI");
-            ns?.Logon("", "", false, false);
-            dynamic? exp = app?.ActiveExplorer() ?? ns?.GetDefaultFolder(6)?.GetExplorer(false);
-            if (exp != null)
-            {
-                try { exp.WindowState = 2; exp.Left = -32000; exp.Top = -32000; } catch { }
-                exp.Display();
-                exp.WindowState = 1;
-            }
-
-            for (int i = 0; i < 30; i++)
-            {
-                h = FindeOutlookHauptfenster();
-                if (h != IntPtr.Zero)
-                {
-                    var wp = new WINDOWPLACEMENT { length = Marshal.SizeOf<WINDOWPLACEMENT>(), showCmd = 7, rcNormalPosition = new System.Drawing.Rectangle(120, 80, 1280, 820) };
-                    SetWindowPlacement(h, ref wp);
-                    break;
-                }
-                Thread.Sleep(50);
-            }
-        }
-        catch { }
-    }
+    private static bool IstOutlookAktiv() => Process.GetProcessesByName("OUTLOOK").Length > 0;
 
     private static void StarteEchtzeitOutlookBlocker()
     {
@@ -1030,10 +1005,9 @@ internal class Program
                         ShowWindow(hWnd, 0);
                         PostMessage(hWnd, 0x0010, IntPtr.Zero, IntPtr.Zero);
                     }
-                    else if (!t.Contains("Outlook", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(t))
+                    else if (GetForegroundWindow() == hWnd)
                     {
-                        // Unbekanntes Inspector-Fenster nur verstecken, niemals Hauptfenster beenden
-                        ShowWindow(hWnd, 6);
+                        SetWindowPos(hWnd, (IntPtr)1, 0, 0, 0, 0, 0x0013);
                     }
                 }
                 else if (c == "#32770" && t.Contains("Outlook", StringComparison.OrdinalIgnoreCase))
@@ -1215,7 +1189,6 @@ internal class Program
     private static int StarteTempWatcher(string connStr)
     {
         var initPdc = FindeSichtbaresPdcFenster(); if (initPdc != IntPtr.Zero) EnableWindow(initPdc, true);
-        Task.Run(StelleOutlookMinimiertSicher);
         StarteEchtzeitOutlookBlocker();
         Task.Run(VerwalteOutlookNachrichtenFenster);
         string tempDir = Path.GetTempPath();
@@ -1285,6 +1258,13 @@ internal class Program
 
                 string betreff = Path.GetFileNameWithoutExtension(pfad);
                 string text = $"Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere {betreff} als ZUGFeRD-/XRechnung-PDF.\n\nMit freundlichen Gr\u00FC\u00DFen";
+                if (!IstOutlookAktiv())
+                {
+                    var tcsOut = new TaskCompletionSource<bool>();
+                    Dispatcher.UIThread.Post(() => { var f = new FehlerDialog("Outlook l\u00E4uft nicht", [new FehlerEintrag("Outlook", "Microsoft Outlook ist nicht gestartet. Bitte starten Sie Outlook und versuchen Sie es erneut.")]); f.Closed += (_, _) => tcsOut.TrySetResult(true); ZeigeDialogVorPdc(f); });
+                    tcsOut.Task.GetAwaiter().GetResult();
+                    return;
+                }
                 _pdcExportAktiv = false; var tcsMail = new TaskCompletionSource<bool>();
                 Dispatcher.UIThread.Post(() => { var mailDlg = new MailProxyDialog(dbR.KundenEmail.Trim(), betreff, text, fertigPdf, zielDatei, ErmittleSperrendenProzess); mailDlg.Closed += (_, _) => tcsMail.TrySetResult(mailDlg.WurdeGesendet); ZeigeDialogVorPdc(mailDlg); });
                 tcsMail.Task.GetAwaiter().GetResult();
