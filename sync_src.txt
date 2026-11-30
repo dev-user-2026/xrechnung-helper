@@ -999,9 +999,14 @@ internal class Program
                     if (!bereit && i < 30) continue;
 
                     await Task.Delay(500);
-                    OutlookHintergrundStartAktiv = false; ShowWindow(h, 4);
+                    OutlookHintergrundStartAktiv = false;
                     IntPtr pdcMain = FindePdcHauptfenster();
+                    ShowWindow(h, 4);
                     SetWindowPos(h, pdcMain != IntPtr.Zero ? pdcMain : (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                    SetForegroundWindow(h);
+                    SetWindowPos(h, pdcMain != IntPtr.Zero ? pdcMain : (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                    var fw = new FLASHWINFO { cbSize = (uint)Marshal.SizeOf<FLASHWINFO>(), hwnd = h, dwFlags = 0 };
+                    FlashWindowEx(ref fw);
                     if (callerHwnd != IntPtr.Zero) SetForegroundWindow(callerHwnd);
                     return true;
                 }
@@ -1015,6 +1020,9 @@ internal class Program
             Interlocked.Exchange(ref _outlookBlockBisTicks, 0);
         }
     }
+
+[StructLayout(LayoutKind.Sequential)] private struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout; }
+    [DllImport("user32.dll")] private static extern bool FlashWindowEx(ref FLASHWINFO pwfi);
 
     [STAThread]
     public static int Main(string[] args)
@@ -1106,12 +1114,20 @@ internal class Program
             var cls = new StringBuilder(64);
             GetClassName(hwnd, cls, cls.Capacity);
             string c = cls.ToString();
-            if (OutlookHintergrundStartAktiv && (c == "rctrl_renwnd32" || c == "MsoSplash"))
+            if (OutlookHintergrundStartAktiv)
             {
-                var pdc = FindePdcHauptfenster();
-                SetWindowPos(hwnd, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
-                ShowWindow(hwnd, 0);
-                return;
+                GetWindowThreadProcessId(hwnd, out uint pid);
+                try
+                {
+                    if (Process.GetProcessById((int)pid).ProcessName.Equals("OUTLOOK", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var pdc = FindePdcHauptfenster();
+                        SetWindowPos(hwnd, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                        ShowWindow(hwnd, 0);
+                        return;
+                    }
+                }
+                catch { }
             }
             if (c == "rctrl_renwnd32")
             {
