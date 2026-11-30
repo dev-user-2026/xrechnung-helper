@@ -356,26 +356,30 @@ public class MailProxyDialog : Window
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll", EntryPoint = "SetWindowLong")] private static extern int SetWindowLong32(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
-    private Task ZeigeUnterDialog(Window subDlg)
+    private async Task ZeigeUnterDialog(Window subDlg)
     {
         var tcs = new TaskCompletionSource<bool>();
         var parentHwnd = this.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
         this.IsEnabled = false;
-        subDlg.Show();
-        var subHwnd = subDlg.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-        if (parentHwnd != IntPtr.Zero && subHwnd != IntPtr.Zero)
-            SetWindowLong32(subHwnd, -8, parentHwnd);
-        subDlg.Activate();
-        if (subHwnd != IntPtr.Zero) SetForegroundWindow(subHwnd);
-
-        subDlg.Closing += (_, _) =>
+        try
+        {
+            subDlg.Topmost = true;
+            subDlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            subDlg.Show(this);
+            var subHwnd = subDlg.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (parentHwnd != IntPtr.Zero && subHwnd != IntPtr.Zero)
+                SetWindowLong32(subHwnd, -8, parentHwnd);
+            subDlg.Activate();
+            if (subHwnd != IntPtr.Zero) SetForegroundWindow(subHwnd);
+            subDlg.Closed += (_, _) => tcs.TrySetResult(true);
+            await tcs.Task;
+        }
+        finally
         {
             this.IsEnabled = true;
             this.Activate();
             if (parentHwnd != IntPtr.Zero) SetForegroundWindow(parentHwnd);
-        };
-        subDlg.Closed += (_, _) => tcs.TrySetResult(true);
-        return tcs.Task;
+        }
     }
 
     private static string ErmittleAktivenSignaturNamen()
@@ -1236,7 +1240,7 @@ internal class Program
         try { uint dpi = GetDpiForWindow(h); if (dpi > 0) scale = dpi / 96.0; } catch { }
         double cx = (pt.X - origin.X) / scale;
         double cy = (pt.Y - origin.Y) / scale;
-        return cx >= 22 && cx <= 54 && cy >= 0 && cy <= 34;
+        return cx >= 20 && cx <= 56 && cy >= 0 && cy <= 36;
     }
 
     private static void StartePdcMailButtonHook()
@@ -1248,11 +1252,11 @@ internal class Program
             _pdcMouseHookDelegate = (nCode, wParam, lParam) =>
             {
                 int msg = wParam.ToInt32();
-                if (nCode >= 0 && (msg == 0x0201 || msg == 0x0202))
+                if (nCode >= 0 && (msg == 0x0201 || msg == 0x0202 || msg == 0x0203))
                 {
                     var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
                     bool hit = IstAufPdcMailButton(info.pt);
-                    if (msg == 0x0201)
+                    if (msg == 0x0201 || msg == 0x0203)
                     {
                         mailBtnDown = hit;
                         if (hit && !IstOutlookAktiv()) return (IntPtr)1;
