@@ -1161,7 +1161,7 @@ internal class Program
                     GetWindowThreadProcessId(hWnd, out uint pid);
                     if (outPids.Contains(pid))
                     {
-                        SetWindowPos(hWnd, (IntPtr)(-2), -32000, -32000, 0, 0, 0x0095);
+                        var pdc = FindePdcHauptfenster(); SetWindowPos(hWnd, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
                         ShowWindow(hWnd, 0);
                         return true;
                     }
@@ -1181,7 +1181,7 @@ internal class Program
                         ShowWindow(hWnd, 0);
                         PostMessage(hWnd, 0x0010, IntPtr.Zero, IntPtr.Zero);
                     }
-                    else if (GetForegroundWindow() == hWnd || OutlookHintergrundStartAktiv)
+                    else if (OutlookHintergrundStartAktiv)
                     {
                         var pdc = FindePdcHauptfenster(); SetWindowPos(hWnd, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
                     }
