@@ -986,8 +986,9 @@ internal class Program
             {
                 await Task.Delay(100);
                 IntPtr h = FindeOutlookHauptfenster();
-                if (h != IntPtr.Zero && IsWindowVisible(h))
+                if (h != IntPtr.Zero)
                 {
+                    ShowWindow(h, 0);
                     bool bereit = false;
                     try
                     {
@@ -998,7 +999,7 @@ internal class Program
                     if (!bereit && i < 30) continue;
 
                     await Task.Delay(500);
-                    ShowWindow(h, 4); // SW_SHOWNOACTIVATE (normal sichtbar, nicht minimiert)
+                    OutlookHintergrundStartAktiv = false; ShowWindow(h, 4);
                     IntPtr pdcMain = FindePdcHauptfenster();
                     SetWindowPos(h, pdcMain != IntPtr.Zero ? pdcMain : (IntPtr)1, 0, 0, 0, 0, 0x0013);
                     if (callerHwnd != IntPtr.Zero) SetForegroundWindow(callerHwnd);
@@ -1101,10 +1102,18 @@ internal class Program
     {
         _outlookEventDelegate = (_, _, hwnd, idObject, _, _, _) =>
         {
-            if (!IstOutlookBlockAktiv() || idObject != 0 || hwnd == IntPtr.Zero) return;
+            if ((!IstOutlookBlockAktiv() && !OutlookHintergrundStartAktiv) || idObject != 0 || hwnd == IntPtr.Zero) return;
             var cls = new StringBuilder(64);
             GetClassName(hwnd, cls, cls.Capacity);
-            if (cls.ToString() == "rctrl_renwnd32")
+            string c = cls.ToString();
+            if (OutlookHintergrundStartAktiv && (c == "rctrl_renwnd32" || c == "MsoSplash"))
+            {
+                var pdc = FindePdcHauptfenster();
+                SetWindowPos(hwnd, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                ShowWindow(hwnd, 0);
+                return;
+            }
+            if (c == "rctrl_renwnd32")
             {
                 var title = new StringBuilder(256);
                 GetWindowText(hwnd, title, title.Capacity);
