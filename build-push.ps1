@@ -1,36 +1,14 @@
-param([string]$Message = "Update")
-$appDir = "C:\MyProjects\Development\xrechnungen\xrechnung"
-$helpDir = "C:\MyProjects\Development\xrechnungen\xrechnung-helper"
-$exePath = "$appDir\bin\XRechnungEmbedder.exe"
-
-taskkill /F /IM XRechnungEmbedder.exe 2>$null | Out-Null
-Start-Sleep -Milliseconds 300
-
-$props = "$appDir\Directory.Build.props"
-if (Test-Path $props) {
-    $xml = [System.IO.File]::ReadAllText($props)
-    if ($xml -match '<Version>0\.(\d+)\.0\.0</Version>') {
-        $next = [int]$matches[1] + 1
-        $xml = $xml -replace '<Version>0\.\d+\.0\.0</Version>', "<Version>0.$next.0.0</Version>"
-        $xml = $xml -replace '<InformationalVersion>0\.\d+\.0\.0</InformationalVersion>', "<InformationalVersion>0.$next.0.0</InformationalVersion>"
-        [System.IO.File]::WriteAllText($props, $xml, (New-Object System.Text.UTF8Encoding $false))
-    }
-}
-
-Set-Location $appDir
-$buildOut = if (Test-Path "$appDir\build.ps1") { & "$appDir\build.ps1" -NoRun 2>&1 | Out-String } else { dotnet build 2>&1 | Out-String }
-
-if ($LASTEXITCODE -eq 0) {
-    git add -A
-    git commit -m $Message 2>$null
-    git push -u origin main
-    & "$helpDir\sync.ps1" -Message $Message
-    if (Test-Path $exePath) {
-        Start-Process -FilePath $exePath -ArgumentList "--watch" -WorkingDirectory "$appDir\bin"
-        Write-Host "XRechnungEmbedder.exe --watch wurde gestartet!" -ForegroundColor Green
-    }
-} else {
-    Set-Clipboard -Value $buildOut
-    git checkout -- .
-    Write-Host "BUILD FEHLER! Ausgabe in Zwischenablage kopiert und Aenderungen verworfen." -ForegroundColor Red
-}
+$ErrorActionPreference = "Stop"
+$h = (Get-Location).Path; $app = (Split-Path -Leaf $h) -replace '-helper$',''
+$p = [IO.Path]::GetFullPath((Join-Path $h "..\$app")); $u8 = New-Object System.Text.UTF8Encoding($false)
+$Host.UI.RawUI.WindowTitle = $app
+Get-Process -Name $app -ErrorAction SilentlyContinue | Stop-Process -Force
+$log = Join-Path $h "build.log"; if (Test-Path $log) { Remove-Item $log -Force }
+$out = & dotnet build (Join-Path $p "$app.csproj") -c Release 2>&1; $rc = $LASTEXITCODE
+$srcDump = Join-Path $h "$app-src.txt"; $ls = [System.Collections.Generic.List[string]]::new()
+Get-ChildItem -Path $p -Recurse -File | Where-Object { $_.Extension -in @('.cs','.axaml','.csproj','.props','.ps1','.sh','.manifest') -and $_.FullName -notmatch '\\(bin|obj|\.git)\\' } | Sort-Object FullName | ForEach-Object { $rel = $_.FullName.Substring($p.Length + 1); $ls.Add("=== FILE: $rel ==="); $ls.AddRange([string[]][IO.File]::ReadAllLines($_.FullName, $u8)) }
+[IO.File]::WriteAllLines($srcDump, [string[]]$ls.ToArray(), $u8)
+if ($rc -ne 0) { $txt = ($out | Out-String); [IO.File]::WriteAllText($log, $txt, $u8); $txt | Set-Clipboard; Write-Error "Build fehlgeschlagen -> build.log erstellt & kopiert."; exit $rc }
+foreach ($d in @($p, $h)) { $r = New-Object UriBuilder("https","github.com",-1,"dev-user-2026/$(Split-Path -Leaf $d).git"); git -C $d remote set-url origin $r.Uri.ToString() 2>$null; if ($LASTEXITCODE -ne 0) { git -C $d remote add origin $r.Uri.ToString() }; git -C $d add -A; git -C $d commit -m "Sync $app" 2>$null; git -C $d push -u origin HEAD }
+$exe = Join-Path $p "bin\$app.exe"; if (Test-Path $exe) { Start-Process $exe -ArgumentList "--watch" }
+Write-Host "Build, Sync & Start OK ($app)" -ForegroundColor Green
