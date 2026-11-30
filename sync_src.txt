@@ -961,7 +961,37 @@ internal class Program
         return gefunden;
     }
 
-    private static bool IstOutlookAktiv() => Process.GetProcessesByName("OUTLOOK").Length > 0;
+    private static bool IstOutlookAktiv() => FindeOutlookHauptfenster() != IntPtr.Zero;
+
+    private static async Task UeberwacheOutlookProzesseAsync()
+    {
+        var knownPids = new HashSet<int>();
+        foreach (var p in Process.GetProcessesByName("OUTLOOK")) { knownPids.Add(p.Id); p.Dispose(); }
+
+        while (true)
+        {
+            await Task.Delay(30);
+            var processes = Process.GetProcessesByName("OUTLOOK");
+            var currentPids = new HashSet<int>();
+            foreach (var proc in processes)
+            {
+                currentPids.Add(proc.Id);
+                if (!knownPids.Contains(proc.Id))
+                {
+                    if (IstOutlookBlockAktiv())
+                    {
+                        try { proc.Kill(); } catch { }
+                    }
+                    else
+                    {
+                        knownPids.Add(proc.Id);
+                    }
+                }
+                proc.Dispose();
+            }
+            knownPids.IntersectWith(currentPids);
+        }
+    }
 
     private static void StarteEchtzeitOutlookBlocker()
     {
@@ -1189,6 +1219,7 @@ internal class Program
     private static int StarteTempWatcher(string connStr)
     {
         var initPdc = FindeSichtbaresPdcFenster(); if (initPdc != IntPtr.Zero) EnableWindow(initPdc, true);
+        _ = Task.Run(UeberwacheOutlookProzesseAsync);
         StarteEchtzeitOutlookBlocker();
         Task.Run(VerwalteOutlookNachrichtenFenster);
         string tempDir = Path.GetTempPath();
