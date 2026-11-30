@@ -1003,8 +1003,10 @@ internal class Program
 
                     await Task.Delay(500);
                     OutlookHintergrundStartAktiv = false;
+                    await Task.Delay(30);
                     IntPtr pdcMain = FindePdcHauptfenster();
                     ShowWindow(h, 4);
+                    if (!IsWindowVisible(h)) ShowWindow(h, 4);
                     SetWindowPos(h, pdcMain != IntPtr.Zero ? pdcMain : (IntPtr)1, 0, 0, 0, 0, 0x0013);
                     SetForegroundWindow(h);
                     SetWindowPos(h, pdcMain != IntPtr.Zero ? pdcMain : (IntPtr)1, 0, 0, 0, 0, 0x0013);
@@ -1156,10 +1158,10 @@ internal class Program
                 : [];
             EnumWindows((hWnd, _) =>
             {
-                if (outPids.Count > 0)
+                if (outPids.Count > 0 && OutlookHintergrundStartAktiv)
                 {
                     GetWindowThreadProcessId(hWnd, out uint pid);
-                    if (outPids.Contains(pid))
+                    if (outPids.Contains(pid) && OutlookHintergrundStartAktiv)
                     {
                         var pdc = FindePdcHauptfenster(); SetWindowPos(hWnd, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
                         ShowWindow(hWnd, 0);
