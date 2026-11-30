@@ -982,6 +982,7 @@ internal class Program
         IntPtr callerHwnd = GetForegroundWindow();
         try
         {
+            for (int w = 0; w < 20 && Process.GetProcessesByName("OUTLOOK").Length > 0; w++) await Task.Delay(100);
             using var p = Process.Start(new ProcessStartInfo("outlook.exe") { UseShellExecute = true });
             try { p?.WaitForInputIdle(5000); } catch { }
             for (int i = 0; i < 100; i++)
@@ -992,21 +993,22 @@ internal class Program
                 {
                     SetWindowPos(h, (IntPtr)(-2), 0, 0, 0, 0, 0x0013);
                     ShowWindow(h, 0);
-                    bool bereit = false;
+                    dynamic? exp = null;
                     try
                     {
                         Type? t = Type.GetTypeFromProgID("Outlook.Application");
-                        if (t != null) { dynamic? app = Activator.CreateInstance(t); bereit = app?.ActiveExplorer() != null; }
+                        if (t != null) { dynamic? app = Activator.CreateInstance(t); exp = app?.ActiveExplorer() ?? app?.GetNamespace("MAPI")?.GetDefaultFolder(6)?.GetExplorer(false); }
                     }
                     catch { }
-                    if (!bereit && i < 30) continue;
+                    if (exp == null && i < 30) continue;
 
                     await Task.Delay(500);
                     OutlookHintergrundStartAktiv = false;
                     await Task.Delay(30);
+                    if (!IsWindowVisible(h) && exp != null) { try { exp.Display(); } catch { } }
+                    h = FindeOutlookHauptfenster();
                     IntPtr pdcMain = FindePdcHauptfenster();
                     ShowWindow(h, 4);
-                    if (!IsWindowVisible(h)) ShowWindow(h, 4);
                     SetWindowPos(h, pdcMain != IntPtr.Zero ? pdcMain : (IntPtr)1, 0, 0, 0, 0, 0x0013);
                     SetForegroundWindow(h);
                     SetWindowPos(h, pdcMain != IntPtr.Zero ? pdcMain : (IntPtr)1, 0, 0, 0, 0, 0x0013);
@@ -1079,7 +1081,7 @@ internal class Program
         return gefunden;
     }
 
-    private static bool IstOutlookAktiv() => FindeOutlookHauptfenster() != IntPtr.Zero;
+    private static bool IstOutlookAktiv() { IntPtr h = FindeOutlookHauptfenster(); return h != IntPtr.Zero && IsWindowVisible(h); }
 
     private static async Task UeberwacheOutlookProzesseAsync()
     {
