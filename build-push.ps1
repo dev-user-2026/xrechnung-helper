@@ -26,7 +26,7 @@ if ($LASTEXITCODE -eq 0) {
     git push -u origin main
     & "$helpDir\sync.ps1" -Message $Message
     if (Test-Path $exePath) {
-        Start-Process -FilePath $exePath -ArgumentList "--watch"
+        Start-Process -FilePath $exePath -ArgumentList "--watch" -WorkingDirectory "$appDir\bin"
         Write-Host "XRechnungEmbedder.exe --watch wurde gestartet!" -ForegroundColor Green
     }
 } else {
