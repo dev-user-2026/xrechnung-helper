@@ -63,6 +63,23 @@ public class FehlerDialog : Window
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
         };
 
+        var btnOutlook = new Button
+        {
+            Content = "Outlook starten",
+            IsVisible = titel.Contains("Outlook", StringComparison.OrdinalIgnoreCase),
+            Background = new SolidColorBrush(Color.FromRgb(25, 103, 210)),
+            Foreground = Brushes.White,
+            FontWeight = FontWeight.SemiBold,
+            Padding = new Thickness(16, 8)
+        };
+        btnOutlook.Click += async (_, _) =>
+        {
+            this.IsEnabled = false;
+            btnOutlook.Content = "Outlook wird gestartet...";
+            await Program.StarteOutlookHinterPdcAsync();
+            Close();
+        };
+
         var btnKopieren = new Button
         {
             Content = "In Zwischenablage kopieren",
@@ -92,6 +109,7 @@ public class FehlerDialog : Window
             Spacing = 10,
             Margin = new Thickness(0, 12, 0, 0)
         };
+        footer.Children.Add(btnOutlook);
         footer.Children.Add(btnKopieren);
         footer.Children.Add(btnOk);
 
@@ -211,7 +229,7 @@ public class MailProxyDialog : Window
         {
             if (System.Diagnostics.Process.GetProcessesByName("OUTLOOK").Length == 0)
             {
-                var errOut = new SendenFehlerDialog("Outlook l\u00E4uft nicht", "Microsoft Outlook ist nicht gestartet. Bitte starten Sie Outlook und versuchen Sie es erneut.", "");
+                var errOut = new SendenFehlerDialog("Outlook l\u00E4uft nicht", "Microsoft Outlook ist nicht gestartet. Bitte starten Sie Outlook und versuchen Sie es erneut.", "", zeigeOutlookStarten: true);
                 await ZeigeUnterDialog(errOut);
                 return;
             }
@@ -913,7 +931,35 @@ internal class Program
     [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmodWinEventProc, WinEventDelegate lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
 
     private static WinEventDelegate? _outlookEventDelegate;
+    public static volatile bool OutlookHintergrundStartAktiv = false;
     private static string _connStr = "DSN=remote_ads;"; private static volatile bool _pdcExportAktiv = false; private static long _outlookBlockBisTicks = 0; private static bool IstOutlookBlockAktiv() => _pdcExportAktiv || DateTime.UtcNow.Ticks < Interlocked.Read(ref _outlookBlockBisTicks);
+
+    public static async Task<bool> StarteOutlookHinterPdcAsync()
+    {
+        if (IstOutlookAktiv()) return true;
+        OutlookHintergrundStartAktiv = true;
+        try
+        {
+            var psi = new ProcessStartInfo("outlook.exe") { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Minimized };
+            using var p = Process.Start(psi);
+            try { p?.WaitForInputIdle(5000); } catch { }
+            for (int i = 0; i < 80; i++)
+            {
+                await Task.Delay(100);
+                IntPtr h = FindeOutlookHauptfenster();
+                if (h != IntPtr.Zero && IsWindowVisible(h))
+                {
+                    IntPtr pdc = FindeSichtbaresPdcFenster();
+                    SetWindowPos(h, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                    await Task.Delay(1200);
+                    SetWindowPos(h, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                    return true;
+                }
+            }
+            return IstOutlookAktiv();
+        }
+        finally { OutlookHintergrundStartAktiv = false; }
+    }
 
     [STAThread]
     public static int Main(string[] args)
@@ -982,7 +1028,7 @@ internal class Program
                 currentPids.Add(proc.Id);
                 if (!knownPids.Contains(proc.Id))
                 {
-                    if (IstOutlookBlockAktiv())
+                    if (IstOutlookBlockAktiv() && !OutlookHintergrundStartAktiv)
                     {
                         try { proc.Kill(); } catch { }
                     }
@@ -1022,7 +1068,7 @@ internal class Program
     {
         while (true)
         {
-            if (!IstOutlookBlockAktiv()) { Thread.Sleep(25); continue; } EnumWindows((hWnd, _) =>
+            if (!IstOutlookBlockAktiv() && !OutlookHintergrundStartAktiv) { Thread.Sleep(25); continue; } EnumWindows((hWnd, _) =>
             {
                 var cls = new StringBuilder(64);
                 GetClassName(hWnd, cls, cls.Capacity);
@@ -1039,9 +1085,9 @@ internal class Program
                         ShowWindow(hWnd, 0);
                         PostMessage(hWnd, 0x0010, IntPtr.Zero, IntPtr.Zero);
                     }
-                    else if (GetForegroundWindow() == hWnd)
+                    else if (GetForegroundWindow() == hWnd || OutlookHintergrundStartAktiv)
                     {
-                        SetWindowPos(hWnd, (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                        var pdc = FindeSichtbaresPdcFenster(); SetWindowPos(hWnd, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
                     }
                 }
                 else if (c == "#32770" && t.Contains("Outlook", StringComparison.OrdinalIgnoreCase))
@@ -1474,7 +1520,7 @@ public class SendenFehlerDialog : Window
         return "Anderer Prozess / Programm (Datei ist geöffnet oder gesperrt)";
     }
 
-    public SendenFehlerDialog(string titel, string nachricht, string sperrInfo, string? zielDateiPfad = null, Func<string, string>? _ = null)
+    public SendenFehlerDialog(string titel, string nachricht, string sperrInfo, string? zielDateiPfad = null, Func<string, string>? _ = null, bool zeigeOutlookStarten = false)
     {
         Title = titel;
         Width = 640;
@@ -1577,6 +1623,23 @@ public class SendenFehlerDialog : Window
             catch { }
         };
 
+        var btnOutlookStarten = new Button
+        {
+            Content = "Outlook starten",
+            IsVisible = zeigeOutlookStarten,
+            Background = new SolidColorBrush(Color.FromRgb(25, 103, 210)),
+            Foreground = Brushes.White,
+            FontWeight = FontWeight.SemiBold,
+            Padding = new Thickness(14, 8)
+        };
+        btnOutlookStarten.Click += async (_, _) =>
+        {
+            this.IsEnabled = false;
+            btnOutlookStarten.Content = "Outlook wird gestartet...";
+            await Program.StarteOutlookHinterPdcAsync();
+            Close();
+        };
+
         var btnAbbrechen = new Button
         {
             Content = "Abbrechen",
@@ -1642,7 +1705,7 @@ public class SendenFehlerDialog : Window
             HorizontalAlignment = HorizontalAlignment.Right,
             Spacing = 8,
             Margin = new Thickness(18, 6, 18, 16),
-            Children = { btnKill, btnSchreibschutz, btnAbbrechen }
+            Children = { btnOutlookStarten, btnKill, btnSchreibschutz, btnAbbrechen }
         };
 
         Content = new Border
