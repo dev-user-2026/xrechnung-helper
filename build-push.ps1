@@ -1,8 +1,10 @@
 param([string]$Message = "Update")
 $appDir = "C:\MyProjects\Development\xrechnungen\xrechnung"
 $helpDir = "C:\MyProjects\Development\xrechnungen\xrechnung-helper"
+$exePath = "$appDir\bin\XRechnungEmbedder.exe"
 
-Get-Process -Name "xrechnung" -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process -Name "XRechnungEmbedder" -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Milliseconds 300
 
 $props = "$appDir\Directory.Build.props"
 if (Test-Path $props) {
@@ -23,6 +25,10 @@ if ($LASTEXITCODE -eq 0) {
     git commit -m $Message 2>$null
     git push -u origin main
     & "$helpDir\sync.ps1" -Message $Message
+    if (Test-Path $exePath) {
+        Start-Process -FilePath $exePath -ArgumentList "--watch"
+        Write-Host "XRechnungEmbedder.exe --watch wurde gestartet!" -ForegroundColor Green
+    }
 } else {
     Set-Clipboard -Value $buildOut
     git checkout -- .
