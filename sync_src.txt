@@ -76,9 +76,10 @@ public class FehlerDialog : Window
         {
             this.IsEnabled = false;
             btnOutlook.Content = "Outlook wird gestartet...";
-            await Program.StarteOutlookHinterPdcAsync();
+            bool ok = await Program.StarteOutlookHinterPdcAsync();
             Program.AktivierePdcVorschau();
             Close();
+            if (ok) _ = Task.Run(() => { Thread.Sleep(150); Program.WiederholePdcMailButtonKlick(); });
         };
 
         var btnKopieren = new Button
@@ -1377,6 +1378,25 @@ internal class Program
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? lpModuleName);
 
     private static LowLevelMouseProc? _pdcMouseHookDelegate;
+    private static POINT _letzterMailKlickPt;
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int X, int Y);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint dwFlags, int dx, int dy, uint dwData, UIntPtr dwExtraInfo);
+
+    public static void WiederholePdcMailButtonKlick()
+    {
+        IntPtr h = FindeSichtbaresPdcFenster();
+        if (h == IntPtr.Zero) return;
+        BringWindowToTop(h);
+        SetForegroundWindow(h);
+        if (_letzterMailKlickPt.X != 0 || _letzterMailKlickPt.Y != 0)
+        {
+            SetCursorPos(_letzterMailKlickPt.X, _letzterMailKlickPt.Y);
+            Thread.Sleep(60);
+            mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+            Thread.Sleep(30);
+            mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+        }
+    }
 
     private static bool IstAufPdcMailButton(POINT pt)
     {
@@ -1417,6 +1437,7 @@ internal class Program
                         {
                             if (!IstOutlookAktiv())
                             {
+                                _letzterMailKlickPt = info.pt;
                                 Dispatcher.UIThread.Post(() => { var f = new FehlerDialog("Outlook l\u00E4uft nicht", [new FehlerEintrag("Outlook", "Microsoft Outlook ist nicht gestartet. Bitte starten Sie Outlook und versuchen Sie es erneut.")]); ZeigeDialogVorPdc(f); });
                                 return (IntPtr)1;
                             }
