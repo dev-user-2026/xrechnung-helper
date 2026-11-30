@@ -989,6 +989,7 @@ internal class Program
                 IntPtr h = FindeOutlookHauptfenster();
                 if (h != IntPtr.Zero)
                 {
+                    SetWindowPos(h, (IntPtr)(-2), 0, 0, 0, 0, 0x0013);
                     ShowWindow(h, 0);
                     bool bereit = false;
                     try
@@ -1148,8 +1149,22 @@ internal class Program
     {
         while (true)
         {
-            if (!IstOutlookBlockAktiv() && !OutlookHintergrundStartAktiv) { Thread.Sleep(25); continue; } EnumWindows((hWnd, _) =>
+            if (!IstOutlookBlockAktiv() && !OutlookHintergrundStartAktiv) { Thread.Sleep(15); continue; }
+            var outPids = OutlookHintergrundStartAktiv
+                ? Process.GetProcessesByName("OUTLOOK").Select(p => { int id = p.Id; p.Dispose(); return (uint)id; }).ToHashSet()
+                : [];
+            EnumWindows((hWnd, _) =>
             {
+                if (outPids.Count > 0)
+                {
+                    GetWindowThreadProcessId(hWnd, out uint pid);
+                    if (outPids.Contains(pid))
+                    {
+                        SetWindowPos(hWnd, (IntPtr)(-2), -32000, -32000, 0, 0, 0x0095);
+                        ShowWindow(hWnd, 0);
+                        return true;
+                    }
+                }
                 var cls = new StringBuilder(64);
                 GetClassName(hWnd, cls, cls.Capacity);
                 string c = cls.ToString();
