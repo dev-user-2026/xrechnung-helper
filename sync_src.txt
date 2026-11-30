@@ -381,7 +381,7 @@ public class MailProxyDialog : Window
         this.IsEnabled = false;
         try
         {
-            subDlg.Topmost = true;
+            subDlg.Topmost = false;
             subDlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
             subDlg.Show(this);
             var subHwnd = subDlg.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
@@ -389,6 +389,12 @@ public class MailProxyDialog : Window
                 SetWindowLong32(subHwnd, -8, parentHwnd);
             subDlg.Activate();
             if (subHwnd != IntPtr.Zero) SetForegroundWindow(subHwnd);
+            subDlg.Closing += (_, _) =>
+            {
+                this.IsEnabled = true;
+                this.Activate();
+                if (parentHwnd != IntPtr.Zero) SetForegroundWindow(parentHwnd);
+            };
             subDlg.Closed += (_, _) => tcs.TrySetResult(true);
             await tcs.Task;
         }
@@ -934,14 +940,46 @@ internal class Program
     public static volatile bool OutlookHintergrundStartAktiv = false;
     private static string _connStr = "DSN=remote_ads;"; private static volatile bool _pdcExportAktiv = false; private static long _outlookBlockBisTicks = 0; private static bool IstOutlookBlockAktiv() => _pdcExportAktiv || DateTime.UtcNow.Ticks < Interlocked.Read(ref _outlookBlockBisTicks);
 
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+    private static IntPtr FindePdcHauptfenster()
+    {
+        var pdcPids = Process.GetProcesses()
+            .Where(p => p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase))
+            .Select(p => (uint)p.Id)
+            .ToHashSet();
+        if (pdcPids.Count == 0) return IntPtr.Zero;
+
+        IntPtr hauptHwnd = IntPtr.Zero;
+        EnumWindows((hWnd, _) =>
+        {
+            if (!IsWindowVisible(hWnd)) return true;
+            GetWindowThreadProcessId(hWnd, out uint pid);
+            if (pdcPids.Contains(pid) && GetWindow(hWnd, 4) == IntPtr.Zero)
+            {
+                var sb = new StringBuilder(256);
+                GetWindowText(hWnd, sb, sb.Capacity);
+                string titel = sb.ToString();
+                if (!string.IsNullOrWhiteSpace(titel) &&
+                    !titel.Contains("Vorschau", StringComparison.OrdinalIgnoreCase) &&
+                    !titel.Contains("Preview", StringComparison.OrdinalIgnoreCase))
+                {
+                    hauptHwnd = hWnd;
+                    return false;
+                }
+            }
+            return true;
+        }, IntPtr.Zero);
+        return hauptHwnd != IntPtr.Zero ? hauptHwnd : FindeSichtbaresPdcFenster();
+    }
+
     public static async Task<bool> StarteOutlookHinterPdcAsync()
     {
         if (IstOutlookAktiv()) return true;
         OutlookHintergrundStartAktiv = true;
         try
         {
-            var psi = new ProcessStartInfo("outlook.exe") { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Minimized };
-            using var p = Process.Start(psi);
+            using var p = Process.Start(new ProcessStartInfo("outlook.exe") { UseShellExecute = true });
             try { p?.WaitForInputIdle(5000); } catch { }
             for (int i = 0; i < 80; i++)
             {
@@ -949,16 +987,22 @@ internal class Program
                 IntPtr h = FindeOutlookHauptfenster();
                 if (h != IntPtr.Zero && IsWindowVisible(h))
                 {
-                    IntPtr pdc = FindeSichtbaresPdcFenster();
-                    SetWindowPos(h, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                    IntPtr pdcMain = FindePdcHauptfenster();
+                    SetWindowPos(h, pdcMain != IntPtr.Zero ? pdcMain : (IntPtr)1, 0, 0, 0, 0, 0x0013);
                     await Task.Delay(1200);
-                    SetWindowPos(h, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                    pdcMain = FindePdcHauptfenster();
+                    SetWindowPos(h, pdcMain != IntPtr.Zero ? pdcMain : (IntPtr)1, 0, 0, 0, 0, 0x0013);
                     return true;
                 }
             }
             return IstOutlookAktiv();
         }
-        finally { OutlookHintergrundStartAktiv = false; }
+        finally
+        {
+            OutlookHintergrundStartAktiv = false;
+            _pdcExportAktiv = false;
+            Interlocked.Exchange(ref _outlookBlockBisTicks, 0);
+        }
     }
 
     [STAThread]
@@ -1087,7 +1131,7 @@ internal class Program
                     }
                     else if (GetForegroundWindow() == hWnd || OutlookHintergrundStartAktiv)
                     {
-                        var pdc = FindeSichtbaresPdcFenster(); SetWindowPos(hWnd, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                        var pdc = FindePdcHauptfenster(); SetWindowPos(hWnd, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
                     }
                 }
                 else if (c == "#32770" && t.Contains("Outlook", StringComparison.OrdinalIgnoreCase))
@@ -1153,7 +1197,7 @@ internal class Program
     {
         IntPtr ownerHwnd = FindeSichtbaresPdcFenster();
 
-        dlg.Topmost = true;
+        dlg.Topmost = false;
         dlg.WindowStartupLocation = WindowStartupLocation.Manual;
         int sw = GetSystemMetrics(0);
         int sh = GetSystemMetrics(1);
