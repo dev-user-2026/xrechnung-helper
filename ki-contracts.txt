@@ -1,12 +1,12 @@
 === XRECHNUNG – VERBINDLICHE ARBEITSREGELN (KI-CONTRACTS) ===
 Grundverzeichnis: C:\MyProjects\Development\xrechnungen
-App-Repository (öffentlich): https://github.com/dev-user-2026/xrechnung.git (Ordner: ..\xrechnung)
-Helper-Repository (privat): https://github.com/dev-user-2026/xrechnung-helper.git (Ordner: ..\xrechnung-helper)
-Dateien für neuen Chat-Start (aus xrechnung-helper): ki-contracts.txt + working.txt + sync_src.txt
+App-Repository (öffentlich): https://github.com (Ordner: ..\xrechnung)
+Helper-Repository (privat): https://github.com (Ordner: ..\xrechnung-helper)
+Dateien für neuen Chat-Start (aus xrechnung-helper): ki-contracts.txt + working.txt + <appname>_src.txt
 
 1. STEUERUNG & SCHLÜSSELWÖRTER
 - "code": Code-/PowerShell-Blöcke NIEMALS ungefragt ausgeben. Vorher nur Analyse (beendet mit "Erwarte code").
-- "sync": Erzeugt/aktualisiert sync_src.txt im Helper-Ordner, pusht Helper-Repo und kopiert Inhalt in Zwischenablage.
+- "sync": Erzeugt/aktualisiert <appname>_src.txt im Helper-Ordner, pusht Helper-Repo und kopiert Inhalt in Zwischenablage.
 - "ki" / "work": Gibt ausschließlich PowerShell-Skript aus, das ki-contracts.txt bzw. working.txt aktualisiert und pusht.
 - "revoke": Setzt letzten Commit in xrechnung & xrechnung-helper zurück (git revert HEAD --no-edit && git push origin main) + "sync".
 
