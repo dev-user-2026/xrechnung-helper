@@ -1433,12 +1433,13 @@ internal class Program
         StarteEchtzeitOutlookBlocker();
         Task.Run(VerwalteOutlookNachrichtenFenster);
         string tempDir = Path.GetTempPath();
-        var letzte = new ConcurrentDictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        var letzte = new ConcurrentDictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase); var aktiv = new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
 
         void VerarbeiteDatei(string pfad)
         {
             if (Path.GetFileName(pfad).StartsWith("xr_", StringComparison.OrdinalIgnoreCase)) return;
-            if (letzte.TryGetValue(pfad, out var t0) && (DateTime.UtcNow - t0).TotalSeconds < 2.0) return;
+            if (!aktiv.TryAdd(pfad, 0)) return;
+            if (letzte.TryGetValue(pfad, out var t0) && (DateTime.UtcNow - t0).TotalSeconds < 3.0) { aktiv.TryRemove(pfad, out _); return; }
             letzte[pfad] = DateTime.UtcNow; _pdcExportAktiv = true; Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
 
             try
@@ -1482,21 +1483,12 @@ internal class Program
                     return;
                 }
 
-                byte[] xmlBytes = PdfRechnungsService.ErzeugeXRechnungBytes(dbR, pdfDaten);
-                string versandDir = Path.Combine(tempDir, "xr_versand");
-                Directory.CreateDirectory(versandDir);
                 string basisName = Path.GetFileNameWithoutExtension(pfad);
                 string ext = Path.GetExtension(pfad);
-
-                string saubereRgNr = string.Concat((dbR.RechnungsNummer ?? "").Trim()
-                    .Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch)).Trim();
-                string versandDateiName = string.IsNullOrWhiteSpace(saubereRgNr) ? $"{basisName}{ext}" : $"{saubereRgNr}{ext}";
-                string fertigPdf = Path.Combine(versandDir, versandDateiName);
-                PdfRechnungsService.BetteXmlInPdfEin(kopie, fertigPdf, xmlBytes); try { File.Delete(kopie); } catch { } var (xrOk, xrErr) = XRechnungValidatorClient.ValidierePdfAsync(fertigPdf).GetAwaiter().GetResult(); if (!xrOk) { var tcsXr = new TaskCompletionSource<bool>(); Dispatcher.UIThread.Post(() => { var f = new FehlerDialog("XRechnung-Validierung fehlgeschlagen", xrErr.Select(m => new FehlerEintrag("Mustang-Validator", m)).ToList()); f.Closed += (_, _) => tcsXr.TrySetResult(true); ZeigeDialogVorPdc(f); }); tcsXr.Task.GetAwaiter().GetResult(); return; }
-
-                string saubererFirmenname = string.Concat((dbR.KundenName ?? "").Trim()
-                    .Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch)).Trim();
-                string archivBasis = string.IsNullOrWhiteSpace(saubereRgNr) ? basisName : saubereRgNr; string archivDateiName = string.IsNullOrWhiteSpace(saubererFirmenname) ? $"{archivBasis}{ext}" : $"{archivBasis}-{saubererFirmenname}{ext}";
+                string saubereRgNr = string.Concat((dbR.RechnungsNummer ?? "").Trim().Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch)).Trim();
+                string saubererFirmenname = string.Concat((dbR.KundenName ?? "").Trim().Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch)).Trim();
+                string archivBasis = string.IsNullOrWhiteSpace(saubereRgNr) ? basisName : saubereRgNr;
+                string archivDateiName = string.IsNullOrWhiteSpace(saubererFirmenname) ? $"{archivBasis}{ext}" : $"{archivBasis}-{saubererFirmenname}{ext}";
                 string zielDatei = Path.Combine(LadeArchivRoot(), dbR.RechnungsDatum.ToString("yyyy"), dbR.RechnungsDatum.ToString("MM"), "AR", archivDateiName);
                 if (File.Exists(zielDatei))
                 {
@@ -1504,6 +1496,14 @@ internal class Program
                     Dispatcher.UIThread.Post(() => { var dlg = new UeberschreibenDialog(zielDatei, ErmittleSperrendenProzess); dlg.Closed += (_, _) => tcsUeb.TrySetResult(dlg.SollUeberschreiben); ZeigeDialogVorPdc(dlg); });
                     if (!tcsUeb.Task.GetAwaiter().GetResult()) return;
                 }
+
+                byte[] xmlBytes = PdfRechnungsService.ErzeugeXRechnungBytes(dbR, pdfDaten);
+                string versandDir = Path.Combine(tempDir, "xr_versand"); Directory.CreateDirectory(versandDir);
+                string versandDateiName = string.IsNullOrWhiteSpace(saubereRgNr) ? $"{basisName}{ext}" : $"{saubereRgNr}{ext}";
+                string fertigPdf = Path.Combine(versandDir, versandDateiName);
+                PdfRechnungsService.BetteXmlInPdfEin(kopie, fertigPdf, xmlBytes); try { File.Delete(kopie); } catch { }
+                var (xrOk, xrErr) = XRechnungValidatorClient.ValidierePdfAsync(fertigPdf).GetAwaiter().GetResult();
+                if (!xrOk) { var tcsXr = new TaskCompletionSource<bool>(); Dispatcher.UIThread.Post(() => { var f = new FehlerDialog("XRechnung-Validierung fehlgeschlagen", xrErr.Select(m => new FehlerEintrag("Mustang-Validator", m)).ToList()); f.Closed += (_, _) => tcsXr.TrySetResult(true); ZeigeDialogVorPdc(f); }); tcsXr.Task.GetAwaiter().GetResult(); return; }
 
                 string betreff = Path.GetFileNameWithoutExtension(pfad);
                 string text = $"Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere {betreff} als XRechnung-PDF.\n\nMit freundlichen Gr\u00FC\u00DFen";
@@ -1517,7 +1517,7 @@ internal class Program
                 Dispatcher.UIThread.Post(() => { var errDlg = new SendenFehlerDialog("Fehler bei der Rechnungsverarbeitung", ex.Message, ""); errDlg.Closed += (_, _) => tcsErr.TrySetResult(true); ZeigeDialogVorPdc(errDlg); });
                 tcsErr.Task.GetAwaiter().GetResult();
             }
-            finally { _pdcExportAktiv = false; letzte.TryRemove(pfad, out _); }
+            finally { _pdcExportAktiv = false; letzte[pfad] = DateTime.UtcNow; aktiv.TryRemove(pfad, out _); }
         }
 
         using var fsw = new FileSystemWatcher(tempDir, "*.pdf") { IncludeSubdirectories = false, NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime };
