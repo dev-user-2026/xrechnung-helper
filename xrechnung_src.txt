@@ -1,0 +1,2307 @@
+=== SYNC SOURCE: xrechnung (2026-12-04 17:19:19) ===
+
+--- FILE: src\FehlerDialog.cs ---
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+
+namespace xrechnung;
+
+public class FehlerDialog : Window
+{
+    public FehlerDialog(string titel, List<FehlerEintrag> fehler)
+    {
+        Title = titel;
+        Width = 680;
+        Height = 420;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Topmost = false;
+        CanResize = true;
+        Opacity = 0;
+        Opened += (_, _) => Opacity = 1;
+        // Overlay wird vom Watcher verwaltet
+
+        var kopf = new TextBlock
+        {
+            Text = "Bei der Verarbeitung der XRechnung sind folgende Fehler aufgetreten:",
+            FontWeight = FontWeight.Bold,
+            FontSize = 14,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+
+        var liste = new StackPanel { Spacing = 10 };
+        foreach (var f in fehler)
+        {
+            var karte = new Border
+            {
+                Background = Brushes.WhiteSmoke,
+                BorderBrush = Brushes.LightGray,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(10)
+            };
+
+            var stack = new StackPanel { Spacing = 4 };
+            stack.Children.Add(new SelectableTextBlock
+            {
+                Text = f.Quelle,
+                FontWeight = FontWeight.SemiBold,
+                Foreground = Brushes.DarkRed
+            });
+            stack.Children.Add(new SelectableTextBlock
+            {
+                Text = f.Meldung,
+                TextWrapping = TextWrapping.Wrap
+            });
+
+            karte.Child = stack;
+            liste.Children.Add(karte);
+        }
+
+        var scroll = new ScrollViewer
+        {
+            Content = liste,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
+        };
+
+        var btnOutlook = new Button
+        {
+            Content = "Outlook starten",
+            IsVisible = titel.Contains("Outlook", StringComparison.OrdinalIgnoreCase),
+            Background = new SolidColorBrush(Color.FromRgb(25, 103, 210)),
+            Foreground = Brushes.White,
+            FontWeight = FontWeight.SemiBold,
+            Padding = new Thickness(16, 8)
+        };
+        btnOutlook.Click += async (_, _) =>
+        {
+            this.IsEnabled = false;
+            btnOutlook.Content = "Outlook wird gestartet...";
+            bool ok = await Program.StarteOutlookHinterPdcAsync();
+            Program.AktivierePdcVorschau();
+            Close();
+            if (ok) _ = Task.Run(() => { Thread.Sleep(150); Program.WiederholePdcMailButtonKlick(); });
+        };
+
+        var btnKopieren = new Button
+        {
+            Content = "In Zwischenablage kopieren",
+            Padding = new Thickness(14, 8)
+        };
+        btnKopieren.Click += async (_, _) =>
+        {
+            if (Clipboard is not null)
+            {
+                string gesamt = string.Join(Environment.NewLine + Environment.NewLine, fehler.Select(f => $"[{f.Quelle}] {f.Meldung}"));
+                await Clipboard.SetTextAsync(gesamt);
+                btnKopieren.Content = "Kopiert!";
+            }
+        };
+
+        var btnOk = new Button
+        {
+            Content = "Schlie\u00DFen",
+            Padding = new Thickness(20, 8)
+        };
+        btnOk.Click += (_, _) => Close();
+
+        var footer = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 10,
+            Margin = new Thickness(0, 12, 0, 0)
+        };
+        footer.Children.Add(btnOutlook);
+        footer.Children.Add(btnKopieren);
+        footer.Children.Add(btnOk);
+
+        var grid = new Grid
+        {
+            Margin = new Thickness(16),
+            RowDefinitions = new RowDefinitions("Auto,*,Auto")
+        };
+        Grid.SetRow(kopf, 0);
+        Grid.SetRow(scroll, 1);
+        Grid.SetRow(footer, 2);
+
+        grid.Children.Add(kopf);
+        grid.Children.Add(scroll);
+        grid.Children.Add(footer);
+
+        Content = grid;
+    }
+}
+
+--- FILE: src\MailProxyDialog.cs ---
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+
+namespace xrechnung;
+
+public class MailProxyDialog : Window
+{
+    public bool WurdeGesendet { get; private set; }
+
+    public MailProxyDialog(string empfaenger, string betreff, string nachricht, string pdfPfad, string? archivZielPfad, Func<string, string> ermittleSperre)
+    {
+        Title = string.IsNullOrWhiteSpace(betreff) ? "Nachricht - HTML" : $"{betreff} - Nachricht (HTML)";
+        Width = 780;
+        Height = 580;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Topmost = false;
+        CanResize = true;
+        Background = new SolidColorBrush(Color.FromRgb(240, 244, 249));
+
+        // Outlook-typischer hochformatiger Senden-Button mit Brief/Senden-Icon
+        var sendIcon = new Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse("M2,3 L22,12 L2,21 L6,13 L15,12 L6,11 Z"),
+            Fill = new SolidColorBrush(Color.FromRgb(25, 103, 210)),
+            Width = 28,
+            Height = 28,
+            Stretch = Stretch.Uniform,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+
+        var btnSenden = new Button
+        {
+            Width = 72,
+            Height = 86,
+            Background = new SolidColorBrush(Color.FromRgb(250, 252, 255)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(163, 184, 212)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(3),
+            Padding = new Thickness(6),
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Vertical,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Spacing = 6,
+                Children =
+                {
+                    sendIcon,
+                    new TextBlock
+                    {
+                        Text = "Senden",
+                        FontSize = 12,
+                        FontWeight = FontWeight.SemiBold,
+                        Foreground = new SolidColorBrush(Color.FromRgb(30, 57, 91)),
+                        HorizontalAlignment = HorizontalAlignment.Center
+                    }
+                }
+            }
+        };
+
+        var btnAbbrechen = new Button
+        {
+            Content = "Abbrechen",
+            Padding = new Thickness(14, 7)
+        };
+        btnAbbrechen.Click += (_, _) => { WurdeGesendet = false; Close(); };
+
+        var txtAn = new TextBox { Text = empfaenger, Watermark = "Empfänger E-Mail-Adresse(n)", Background = Brushes.White };
+        var txtBetreff = new TextBox { Text = betreff, Watermark = "Betreff", Background = Brushes.White };
+        var txtAnhang = new TextBox
+        {
+            Text = $"{Path.GetFileName(pdfPfad).Replace("xr_", "", StringComparison.OrdinalIgnoreCase)} ({(File.Exists(pdfPfad) ? Math.Max(1, new FileInfo(pdfPfad).Length / 1024) : 0)} KB)",
+            IsReadOnly = true,
+            Background = new SolidColorBrush(Color.FromRgb(245, 247, 250))
+        };
+
+        string signatur = LadeOutlookSignatur();
+        string startText = string.IsNullOrWhiteSpace(signatur)
+            ? nachricht
+            : $"{nachricht}\n\n{signatur}";
+
+        var txtBody = new TextBox
+        {
+            Text = startText,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Background = Brushes.White,
+            FontFamily = new FontFamily("Calibri, Segoe UI, Arial"),
+            FontSize = 14
+        };
+
+        btnSenden.Click += async (_, _) =>
+        {
+            if (System.Diagnostics.Process.GetProcessesByName("OUTLOOK").Length == 0)
+            {
+                var errOut = new SendenFehlerDialog("Outlook l\u00E4uft nicht", "Microsoft Outlook ist nicht gestartet. Bitte starten Sie Outlook und versuchen Sie es erneut.", "", zeigeOutlookStarten: true);
+                await ZeigeUnterDialog(errOut);
+                return;
+            }
+            string an = (txtAn.Text ?? "").Trim();
+            if (string.IsNullOrEmpty(an))
+            {
+                var errDlg = new SendenFehlerDialog("Empfänger fehlt", "Bitte geben Sie mindestens eine E-Mail-Adresse im Feld 'An' ein.", "");
+                await ZeigeUnterDialog(errDlg);
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(archivZielPfad))
+            {
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(archivZielPfad)!);
+                    File.Copy(pdfPfad, archivZielPfad, overwrite: true);
+                }
+                catch (Exception ex)
+                {
+                    string locker = ermittleSperre(archivZielPfad);
+                    string msg = string.IsNullOrEmpty(locker)
+                        ? $"Die Archivdatei konnte nicht \u00FCberschrieben werden:\n{archivZielPfad}\n\nGrund: {ex.Message}"
+                        : $"Die Archivdatei konnte nicht \u00FCberschrieben werden:\n{archivZielPfad}";
+                    var errDlg = new SendenFehlerDialog("Senden abgebrochen – Archivdatei gesperrt/schreibgeschützt", msg, locker, archivZielPfad);
+                    await ZeigeUnterDialog(errDlg);
+                    return;
+                }
+            }
+
+            try
+            {
+                SendeUeberOutlookCom(an, (txtBetreff.Text ?? "").Trim(), txtBody.Text ?? "", pdfPfad);
+                WurdeGesendet = true;
+                Close();
+            }
+            catch (Exception ex)
+            {
+                var errDlg = new SendenFehlerDialog("Outlook-Versand fehlgeschlagen", $"Die E-Mail konnte nicht an Outlook \u00FCbergeben werden:\n{ex.Message}", "");
+                await ZeigeUnterDialog(errDlg);
+            }
+        };
+
+        var headerGrid = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,72,*"),
+            RowDefinitions = new RowDefinitions("Auto,Auto,Auto"),
+            Margin = new Thickness(12, 10, 12, 8)
+        };
+
+        Grid.SetRow(btnSenden, 0); Grid.SetRowSpan(btnSenden, 3); Grid.SetColumn(btnSenden, 0);
+        btnSenden.Margin = new Thickness(0, 0, 12, 0);
+        headerGrid.Children.Add(btnSenden);
+
+        void AddRow(int r, string label, Control input)
+        {
+            var lbl = new TextBlock
+            {
+                Text = label,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 5),
+                Foreground = new SolidColorBrush(Color.FromRgb(55, 75, 105)),
+                FontWeight = FontWeight.SemiBold
+            };
+            input.Margin = new Thickness(0, 0, 0, 5);
+            Grid.SetRow(lbl, r); Grid.SetColumn(lbl, 1);
+            Grid.SetRow(input, r); Grid.SetColumn(input, 2);
+            headerGrid.Children.Add(lbl);
+            headerGrid.Children.Add(input);
+        }
+
+        AddRow(0, "An...", txtAn);
+        AddRow(1, "Betreff:", txtBetreff);
+        AddRow(2, "Angefügt:", txtAnhang);
+
+        var footer = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(12, 4, 12, 10),
+            Children = { btnAbbrechen }
+        };
+
+        var root = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
+        Grid.SetRow(headerGrid, 0);
+        txtBody.Margin = new Thickness(12, 2, 12, 6);
+        Grid.SetRow(txtBody, 1);
+        Grid.SetRow(footer, 2);
+
+        root.Children.Add(headerGrid);
+        root.Children.Add(txtBody);
+        root.Children.Add(footer);
+
+        Content = new Border
+        {
+            BorderBrush = new SolidColorBrush(Color.FromRgb(155, 178, 208)),
+            BorderThickness = new Thickness(1),
+            Child = root
+        };
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint ExtractIconEx(string lpszFile, int nIconIndex, IntPtr[]? phiconLarge, IntPtr[]? phiconSmall, uint nIcons);
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+
+    private static Avalonia.Media.Imaging.Bitmap? LadeOriginalOutlookIcon()
+    {
+        try
+        {
+            string[] kandidaten =
+            [
+                Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\OUTLOOK.EXE", "", null)?.ToString() ?? "",
+                Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\OUTLOOK.EXE", "", null)?.ToString() ?? "",
+                @"C:\Program Files (x86)\Microsoft Office\Office12\OUTLOOK.EXE",
+                @"C:\Program Files\Microsoft Office\Office12\OUTLOOK.EXE"
+            ];
+
+            string? outlookExe = kandidaten.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p));
+            if (outlookExe == null) return null;
+
+            IntPtr[] largeIcons = new IntPtr[1];
+            if (ExtractIconEx(outlookExe, 0, largeIcons, null, 1) > 0 && largeIcons[0] != IntPtr.Zero)
+            {
+                try
+                {
+                    using var sysIcon = System.Drawing.Icon.FromHandle(largeIcons[0]);
+                    using var bmp = sysIcon.ToBitmap();
+                    using var ms = new MemoryStream();
+                    bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                    ms.Position = 0;
+                    return new Avalonia.Media.Imaging.Bitmap(ms);
+                }
+                finally { DestroyIcon(largeIcons[0]); }
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLong")] private static extern int SetWindowLong32(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    private async Task ZeigeUnterDialog(Window subDlg)
+    {
+        var tcs = new TaskCompletionSource<bool>();
+        var parentHwnd = this.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        this.IsEnabled = false;
+        try
+        {
+            subDlg.Topmost = false;
+            subDlg.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            subDlg.Show(this);
+            var subHwnd = subDlg.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (parentHwnd != IntPtr.Zero && subHwnd != IntPtr.Zero)
+                SetWindowLong32(subHwnd, -8, parentHwnd);
+            subDlg.Activate();
+            if (subHwnd != IntPtr.Zero) SetForegroundWindow(subHwnd);
+            subDlg.Closing += (_, _) =>
+            {
+                this.IsEnabled = true;
+                this.Activate();
+                if (parentHwnd != IntPtr.Zero) SetForegroundWindow(parentHwnd);
+            };
+            subDlg.Closed += (_, _) => tcs.TrySetResult(true);
+            await tcs.Task;
+        }
+        finally
+        {
+            this.IsEnabled = true;
+            this.Activate();
+            if (parentHwnd != IntPtr.Zero) SetForegroundWindow(parentHwnd);
+        }
+    }
+
+    private static string ErmittleAktivenSignaturNamen()
+    {
+        try
+        {
+            using var baseKey = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows NT\CurrentVersion\Windows Messaging Subsystem\Profiles");
+            if (baseKey == null) return "";
+            foreach (var profName in baseKey.GetSubKeyNames())
+            {
+                using var profKey = baseKey.OpenSubKey(profName + @"\9375CFF0413111d3B88A00104B2A6676");
+                if (profKey == null) continue;
+                foreach (var acct in profKey.GetSubKeyNames())
+                {
+                    using var acctKey = profKey.OpenSubKey(acct);
+                    if (acctKey?.GetValue("New Signature") is byte[] bytes && bytes.Length > 2)
+                        return System.Text.Encoding.Unicode.GetString(bytes).TrimEnd('\0').Trim();
+                }
+            }
+        }
+        catch { }
+        return "";
+    }
+
+    private static string LadeOutlookSignatur()
+    {
+        try
+        {
+            string sigDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Signatures");
+            if (!Directory.Exists(sigDir)) return "";
+
+            string aktivName = ErmittleAktivenSignaturNamen();
+            string? txtSig = !string.IsNullOrEmpty(aktivName) && File.Exists(Path.Combine(sigDir, aktivName + ".txt"))
+                ? Path.Combine(sigDir, aktivName + ".txt")
+                : Directory.GetFiles(sigDir, "*.txt").OrderByDescending(File.GetLastWriteTime).FirstOrDefault();
+
+            if (txtSig == null) return "";
+
+            byte[] raw = File.ReadAllBytes(txtSig);
+            if (raw.Length >= 2 && raw[0] == 0xFF && raw[1] == 0xFE)
+                return System.Text.Encoding.Unicode.GetString(raw, 2, raw.Length - 2).Trim();
+            if (raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF)
+                return System.Text.Encoding.UTF8.GetString(raw, 3, raw.Length - 3).Trim();
+
+            return System.Text.Encoding.GetEncoding(1252).GetString(raw).Trim();
+        }
+        catch { return ""; }
+    }
+    private static void SendeUeberOutlookCom(string to, string subject, string body, string attachmentPath)
+    {
+        if (System.Diagnostics.Process.GetProcessesByName("OUTLOOK").Length == 0)
+            throw new InvalidOperationException("Microsoft Outlook ist nicht gestartet.");
+        Type? outlookType = Type.GetTypeFromProgID("Outlook.Application");
+        if (outlookType == null) throw new InvalidOperationException("Outlook ist auf diesem PC nicht registriert.");
+
+        dynamic? app = Activator.CreateInstance(outlookType);
+        try { app!.GetNamespace("MAPI").Logon("", "", false, false); } catch { }
+        dynamic mail = app!.CreateItem(0);
+        mail.To = to;
+        mail.Subject = subject;
+        mail.Body = body;
+        if (File.Exists(attachmentPath)) mail.Attachments.Add(attachmentPath);
+        mail.Send();
+        try { app!.GetNamespace("MAPI").SendAndReceive(false); } catch { }
+    }
+}
+
+--- FILE: src\ModalHelper.cs ---
+using Avalonia.Controls;
+using Avalonia.Media;
+
+namespace xrechnung;
+
+public static class ModalHelper
+{
+    public static void SetzeFensterGesperrt(IntPtr _, bool __) { }
+
+    public static void MacheModalUeberOutlook(Window dlg, bool _ = false)
+    {
+        Window? backdrop = null;
+
+        dlg.Opened += (_, _) =>
+        {
+            backdrop = new Window
+            {
+                SystemDecorations = SystemDecorations.None,
+                WindowState = WindowState.Maximized,
+                Background = Brushes.Black,
+                Opacity = 0.45,
+                ShowInTaskbar = false,
+                CanResize = false,
+                Topmost = true
+            };
+            backdrop.Show();
+
+            dlg.Topmost = true;
+            dlg.Activate();
+        };
+
+        dlg.Closed += (_, _) =>
+        {
+            backdrop?.Close();
+            backdrop = null;
+        };
+    }
+}
+
+--- FILE: src\Models.cs ---
+namespace xrechnung;
+
+public record FehlerEintrag(string Quelle, string Meldung);
+
+public class PdfRechnungsDaten
+{
+    public string? RechnungsNummer { get; set; }
+    public decimal? NettoBetrag { get; set; }
+    public decimal? MwstBetrag { get; set; }
+    public decimal? BruttoBetrag { get; set; }
+    public string GesamtText { get; set; } = string.Empty;
+}
+
+public class DbRechnung
+{
+    public string RechnungsNummer { get; set; } = string.Empty;
+    public DateTime RechnungsDatum { get; set; }
+    public DateTime FaelligkeitsDatum { get; set; }
+    public string KundenNummer { get; set; } = string.Empty;
+    public string Referenz { get; set; } = string.Empty;
+    public string Waehrung { get; set; } = "EUR";
+    public string KundenName { get; set; } = string.Empty;
+    public string KundenEmail { get; set; } = string.Empty;
+    public string Strasse { get; set; } = string.Empty;
+    public string Plz { get; set; } = string.Empty;
+    public string Ort { get; set; } = string.Empty;
+    public string Land { get; set; } = "DE";
+    public string UstId { get; set; } = string.Empty;
+    public string Zahlungsbedingung { get; set; } = string.Empty;
+    public string SellerName { get; set; } = string.Empty;
+    public string SellerEmail { get; set; } = string.Empty;
+    public string SellerPhone { get; set; } = string.Empty;
+    public string SellerStrasse { get; set; } = string.Empty;
+    public string SellerPlz { get; set; } = string.Empty;
+    public string SellerOrt { get; set; } = string.Empty;
+    public string SellerLand { get; set; } = "DE";
+    public string SellerUstId { get; set; } = string.Empty;
+    public string SellerIban { get; set; } = string.Empty;
+    public List<DbRechnungsPosition> Positionen { get; set; } = [];
+}
+
+public class DbRechnungsPosition
+{
+    public string PositionsNr { get; set; } = string.Empty;
+    public string ArtikelNr { get; set; } = string.Empty;
+    public string Beschreibung { get; set; } = string.Empty;
+    public decimal Menge { get; set; }
+    public string Einheit { get; set; } = "C62";
+    public decimal Einzelpreis { get; set; }
+    public decimal GesamtNetto { get; set; }
+    public decimal MwstProzent { get; set; }
+}
+
+--- FILE: src\PdC54AdsRepository.cs ---
+using System.Data;
+using System.Data.Odbc;
+using System.Globalization;
+
+namespace xrechnung;
+
+public class PdC54AdsRepository(string connStr)
+{
+    private static string Str(IDataRecord r, string col) =>
+        Enumerable.Range(0, r.FieldCount).Any(i => r.GetName(i).Equals(col, StringComparison.OrdinalIgnoreCase))
+            ? r[col]?.ToString()?.Trim() ?? "" : "";
+
+    private static decimal Dec(IDataRecord r, string col, decimal fallback = 0m)
+    {
+        string raw = Str(r, col);
+        if (string.IsNullOrEmpty(raw)) return fallback;
+        return decimal.TryParse(raw.Replace(',', '.'), NumberStyles.Any, CultureInfo.InvariantCulture, out decimal v) ? v : fallback;
+    }
+
+    private static string ErsteGueltigeEmail(string raw) =>
+        raw.Split([';', ',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+           .FirstOrDefault(e => e.Contains('@') && e.Contains('.')) ?? "";
+
+    public DbRechnung? LadeRechnung(string rechnungsNummer)
+    {
+        using var conn = new OdbcConnection(connStr);
+        conn.Open();
+
+        // 1. Rechnungskopf aus FACTUUR + Zahlungsbedingung aus BT_COND
+        using var cmdKopf = conn.CreateCommand();
+        cmdKopf.CommandText = @"
+            SELECT TOP 1 f.*, b.BT_TEKST, b.BT_DAGEN
+            FROM FACTUUR f
+            LEFT JOIN BT_COND b ON f.FC_BETCON = b.BT_ID
+            WHERE f.FC_NR = ?";
+        cmdKopf.Parameters.Add(new OdbcParameter("@p1", OdbcType.VarChar) { Value = rechnungsNummer });
+
+        DbRechnung rechnung;
+        string debNr = "";
+        using (var r = cmdKopf.ExecuteReader())
+        {
+            if (!r.Read()) return null;
+            var reDat = r["FC_DATUM"] is DBNull ? DateTime.Today : Convert.ToDateTime(r["FC_DATUM"]);
+            int tage = (int)Dec(r, "BT_DAGEN", 30m);
+            debNr = Str(r, "FC_DEBNR");
+
+            rechnung = new DbRechnung
+            {
+                RechnungsNummer = Str(r, "FC_NR"),
+                RechnungsDatum = reDat,
+                FaelligkeitsDatum = reDat.AddDays(tage > 0 ? tage : 30),
+                KundenNummer = Str(r, "FC_KLANT"),
+                Referenz = Str(r, "FC_REF"),
+                Waehrung = Str(r, "FC_VALUTA") is { Length: > 0 } w ? w : "EUR",
+                KundenName = Str(r, "FC_NAAM"),
+                Strasse = Str(r, "FC_ADRES"),
+                Plz = Str(r, "FC_CODE"),
+                Ort = Str(r, "FC_PLAATS"),
+                Land = Str(r, "FC_LAND") is { Length: > 0 } l ? l : "DE",
+                UstId = Str(r, "FC_BTID"),
+                Zahlungsbedingung = Str(r, "BT_TEKST"),
+                SellerName = "erokon GmbH",
+                SellerStrasse = "Eugen-Gerstenmaier-Str. 7",
+                SellerPlz = "32339",
+                SellerOrt = "Espelkamp",
+                SellerLand = "DE",
+                SellerUstId = "DE125751009",
+                SellerIban = "DE17492400960603348400",
+                SellerEmail = "kontakt@erokongmbh.info",
+                SellerPhone = "0 57 72 / 48 68 698"
+            };
+        }
+
+        // 2. Fehlende Kunden-Stammdaten (z. B. USt-ID) aus LK_KLANT ergänzen
+        if (!string.IsNullOrWhiteSpace(rechnung.KundenNummer))
+        {
+            using var cmdKlant = conn.CreateCommand();
+            cmdKlant.CommandText = "SELECT TOP 1 * FROM LK_KLANT WHERE KL_TEKST = ?";
+            cmdKlant.Parameters.Add(new OdbcParameter("@k1", OdbcType.VarChar) { Value = rechnung.KundenNummer });
+            using var rk = cmdKlant.ExecuteReader();
+            if (rk.Read())
+            {
+                if (string.IsNullOrWhiteSpace(rechnung.KundenName)) rechnung.KundenName = Str(rk, "KL_NAAM");
+                if (string.IsNullOrWhiteSpace(rechnung.Strasse)) rechnung.Strasse = Str(rk, "KL_ADRES");
+                if (string.IsNullOrWhiteSpace(rechnung.Plz)) rechnung.Plz = Str(rk, "KL_ADPOST");
+                if (string.IsNullOrWhiteSpace(rechnung.Ort)) rechnung.Ort = Str(rk, "KL_PLAATS");
+                if (string.IsNullOrWhiteSpace(rechnung.UstId)) rechnung.UstId = Str(rk, "KL_BTWNR");
+                if (string.IsNullOrWhiteSpace(debNr)) debNr = Str(rk, "KL_DEBNR");
+            }
+        }
+
+        // 3. Pflichtprüfung: Ansprechpartner mit Nachnamen "Rechnungen" (CP_NAAM) in CP_PERS suchen
+        using (var cmdCp = conn.CreateCommand())
+        {
+            cmdCp.CommandText = "SELECT * FROM CP_PERS WHERE CP_TEKST = ? OR CP_DEBNR = ?";
+            cmdCp.Parameters.Add(new OdbcParameter("@c1", OdbcType.VarChar) { Value = rechnung.KundenNummer });
+            cmdCp.Parameters.Add(new OdbcParameter("@c2", OdbcType.VarChar) { Value = debNr });
+            using var rcp = cmdCp.ExecuteReader();
+            while (rcp.Read())
+            {
+                if (Str(rcp, "CP_NAAM").Equals("Rechnungen", StringComparison.OrdinalIgnoreCase))
+                {
+                    string mail = ErsteGueltigeEmail(Str(rcp, "CP_EMAIL"));
+                    rechnung.KundenEmail = string.IsNullOrEmpty(mail) ? "FEHLENDE_EMAIL" : mail;
+                    break;
+                }
+            }
+        }
+
+        // 4. Rechnungspositionen aus FACREGEL laden
+        using var cmdPos = conn.CreateCommand();
+        cmdPos.CommandText = "SELECT * FROM FACREGEL WHERE FR_NR = ? ORDER BY FR_POS";
+        cmdPos.Parameters.Add(new OdbcParameter("@p2", OdbcType.VarChar) { Value = rechnungsNummer });
+        using var rp = cmdPos.ExecuteReader();
+        while (rp.Read())
+        {
+            rechnung.Positionen.Add(new DbRechnungsPosition
+            {
+                PositionsNr = Str(rp, "FR_POS"),
+                ArtikelNr = Str(rp, "FR_ARTNR"),
+                Beschreibung = Str(rp, "FR_OMSCH"),
+                Menge = Dec(rp, "FR_LEVER", 1m),
+                Einzelpreis = Dec(rp, "FR_PRIJS", 0m),
+                GesamtNetto = Dec(rp, "FR_REGPRIJS", 0m),
+                MwstProzent = Dec(rp, "FR_BTWPER", 19m)
+            });
+        }
+        return rechnung;
+    }
+}
+
+--- FILE: src\PdfRechnungsService.Embed.cs ---
+using System.Text; using PdfSharp.Pdf; using PdfSharp.Pdf.IO;
+namespace xrechnung;
+public static partial class PdfRechnungsService {
+  static string U(string h, string p) => new UriBuilder("http", h, -1, p).Uri.ToString().TrimEnd('/');
+  public static void BetteXmlInPdfEin(string quellPfad, string zielPfad, byte[] xmlBytes) {
+    string tmp = $"{zielPfad}.tmp";
+    using (var doc = PdfReader.Open(quellPfad, PdfDocumentOpenMode.Modify)) {
+      const string xmlName = "factur-x.xml";
+      var efS = new PdfDictionary(doc); efS.Elements.SetName("/Type", "/EmbeddedFile"); efS.Elements.SetName("/Subtype", "/text#2Fxml");
+      var prm = new PdfDictionary(doc); prm.Elements.SetInteger("/Size", xmlBytes.Length); prm.Elements.SetDateTime("/ModDate", DateTime.Now);
+      efS.Elements.SetObject("/Params", prm); efS.CreateStream(xmlBytes); doc.Internals.AddObject(efS);
+      var efD = new PdfDictionary(doc); efD.Elements.SetReference("/F", efS); efD.Elements.SetReference("/UF", efS);
+      var fs = new PdfDictionary(doc); fs.Elements.SetName("/Type", "/Filespec"); fs.Elements.SetString("/F", xmlName); fs.Elements.SetString("/UF", xmlName);
+      fs.Elements.SetString("/Desc", "Factur-X / XRechnung 3.0 XML"); fs.Elements.SetName("/AFRelationship", "/Alternative"); fs.Elements.SetObject("/EF", efD); doc.Internals.AddObject(fs);
+      var nd = doc.Internals.Catalog.Elements.GetDictionary("/Names") ?? new PdfDictionary(doc); doc.Internals.Catalog.Elements.SetObject("/Names", nd);
+      var ef = new PdfDictionary(doc); var na = new PdfArray(doc); na.Elements.Add(new PdfString(xmlName)); na.Elements.Add(fs.Reference!);
+      ef.Elements.SetObject("/Names", na); nd.Elements.SetObject("/EmbeddedFiles", ef);
+      var af = new PdfArray(doc); af.Elements.Add(fs.Reference!); doc.Internals.Catalog.Elements.SetObject("/AF", af);
+      EnsureSrgbOutputIntent(doc);
+      var now = DateTimeOffset.Now; doc.Info.ModificationDate = now.LocalDateTime; string iso = now.ToString("yyyy-MM-ddTHH:mm:sszzz");
+      string rdfNs = U("www.w3.org", "1999/02/22-rdf-syntax-ns") + "#"; string idNs = U("www.aiim.org", "pdfa/ns/id") + "/";
+      string extNs = U("www.aiim.org", "pdfa/ns/extension") + "/"; string schNs = U("www.aiim.org", "pdfa/ns/schema") + "/";
+      string prpNs = U("www.aiim.org", "pdfa/ns/property") + "/"; string xmpNs = U("://adobe.com", "xap/1.0") + "/";
+      string fxNs = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#"; string tool = typeof(PdfRechnungsService).Namespace ?? "XRechnung";
+      string xmp = "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"" + rdfNs + "\">" +
+        "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"" + idNs + "\"><pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description>" +
+        "<rdf:Description rdf:about=\"\" xmlns:xmp=\"" + xmpNs + "\"><xmp:CreateDate>" + iso + "</xmp:CreateDate><xmp:ModifyDate>" + iso + "</xmp:ModifyDate><xmp:CreatorTool>" + tool + "</xmp:CreatorTool></rdf:Description>" +
+        "<rdf:Description rdf:about=\"\" xmlns:fx=\"" + fxNs + "\"><fx:DocumentType>INVOICE</fx:DocumentType><fx:DocumentFileName>factur-x.xml</fx:DocumentFileName><fx:Version>1.0</fx:Version><fx:ConformanceLevel>XRECHNUNG</fx:ConformanceLevel></rdf:Description>" +
+        "<rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\"><pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\">" +
+        "<pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema><pdfaSchema:namespaceURI>" + fxNs + "</pdfaSchema:namespaceURI><pdfaSchema:prefix>fx</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq>" +
+        "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentFileName</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>name of the embedded XML invoice file</pdfaProperty:description></rdf:li>" +
+        "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentType</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>INVOICE</pdfaProperty:description></rdf:li>" +
+        "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>Version</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The actual version of the ZUGFeRD data</pdfaProperty:description></rdf:li>" +
+        "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>ConformanceLevel</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The conformance level of the ZUGFeRD data</pdfaProperty:description></rdf:li>" +
+        "</rdf:Seq></pdfaSchema:property></rdf:li></rdf:Bag></pdfaExtension:schemas></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>";
+      var md = new PdfDictionary(doc); md.Elements.SetName("/Type", "/Metadata"); md.Elements.SetName("/Subtype", "/XML");
+      md.CreateStream(Encoding.UTF8.GetBytes(xmp)); doc.Internals.AddObject(md); doc.Internals.Catalog.Elements.SetReference("/Metadata", md);
+      doc.Save(tmp); }
+    try { File.Copy(tmp, zielPfad, true); } catch { } finally { if (File.Exists(tmp)) File.Delete(tmp); } }
+  static void EnsureSrgbOutputIntent(PdfDocument doc) {
+    if (doc.Internals.Catalog.Elements.ContainsKey("/OutputIntents")) return;
+    string icc = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"spool\drivers\color\sRGB Color Space Profile.icm");
+    if (!File.Exists(icc)) return;
+    var st = new PdfDictionary(doc); st.Elements.SetInteger("/N", 3); st.CreateStream(File.ReadAllBytes(icc)); doc.Internals.AddObject(st);
+    var oi = new PdfDictionary(doc); oi.Elements.SetName("/Type", "/OutputIntent"); oi.Elements.SetName("/S", "/GTS_PDFA1");
+    oi.Elements.SetString("/OutputConditionIdentifier", "sRGB IEC61966-2.1"); oi.Elements.SetString("/Info", "sRGB IEC61966-2.1");
+    oi.Elements.SetReference("/DestOutputProfile", st); doc.Internals.AddObject(oi);
+    var arr = new PdfArray(doc); arr.Elements.Add(oi.Reference!); doc.Internals.Catalog.Elements.SetObject("/OutputIntents", arr); } }
+
+
+--- FILE: src\PdfRechnungsService.Extract.cs ---
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using PdfSharp.Pdf.Content;
+using PdfSharp.Pdf.Content.Objects;
+using PdfSharp.Pdf.IO;
+
+namespace xrechnung;
+
+public static partial class PdfRechnungsService
+{
+    public static PdfRechnungsDaten ExtrahierePdfMerkmale(string pdfPfad)
+    {
+        var sb = new StringBuilder();
+        using (var doc = PdfReader.Open(pdfPfad, PdfDocumentOpenMode.Import))
+        {
+            foreach (var page in doc.Pages) { ExtrahiereTextAusContent(ContentReader.ReadContent(page), sb); sb.AppendLine(); }
+        }
+        string text = sb.ToString();
+
+        var reMatch = ReNrRegex().Match(text);
+        decimal? netto = null, mwst = null, brutto = null;
+
+        // Tabellen-Summenblock (Nettobetrag  zzgl. 19% Mwst  Gesamtbetrag  -> 845,00 160,55 1.005,55)
+        var sumBlock = SummenBlockRegex().Match(text);
+        if (sumBlock.Success)
+        {
+            netto = ParseBetragStr(sumBlock.Groups[1].Value);
+            mwst = ParseBetragStr(sumBlock.Groups[2].Value);
+            brutto = ParseBetragStr(sumBlock.Groups[3].Value);
+        }
+        else
+        {
+            netto = ParseBetrag(NettoRegex().Match(text));
+            mwst = ParseBetrag(MwstRegex().Match(text));
+            brutto = ParseBetrag(BruttoRegex().Match(text));
+        }
+
+        return new PdfRechnungsDaten
+        {
+            GesamtText = text,
+            RechnungsNummer = reMatch.Success ? reMatch.Groups[1].Value.Trim() : null,
+            NettoBetrag = netto,
+            MwstBetrag = mwst,
+            BruttoBetrag = brutto
+        };
+    }
+
+    private static void ExtrahiereTextAusContent(CObject obj, StringBuilder sb)
+    {
+        if (obj is COperator op && op.OpCode.Name is "Tj" or "TJ") { foreach (var o in op.Operands) ExtrahiereTextAusContent(o, sb); sb.Append(' '); }
+        else if (obj is CSequence seq) foreach (var item in seq) ExtrahiereTextAusContent(item, sb);
+        else if (obj is CString str) sb.Append(str.Value);
+    }
+
+    private static decimal? ParseBetrag(Match m) => m.Success ? ParseBetragStr(m.Groups[1].Value) : null;
+    private static decimal? ParseBetragStr(string raw) => decimal.TryParse(raw.Trim().Replace(".", "").Replace(" ", "").Replace(",", "."), NumberStyles.Any, CultureInfo.InvariantCulture, out decimal val) ? val : null;
+
+    public static List<string> ValidierePdfGegenDb(PdfRechnungsDaten pdf, DbRechnung db)
+    {
+        var fehler = new List<string>();
+        if (string.IsNullOrWhiteSpace(db.KundenEmail))
+            fehler.Add($"Beim Kunden '{db.KundenName}' ({db.KundenNummer}) fehlt in PdC der Ansprechpartner mit dem Nachnamen 'Rechnungen'. Bitte legen Sie diesen Ansprechpartner inkl. E-Mail-Adresse im Kundenstamm an.");
+        else if (db.KundenEmail == "FEHLENDE_EMAIL")
+            fehler.Add($"Beim Kunden '{db.KundenName}' ({db.KundenNummer}) ist beim Ansprechpartner 'Rechnungen' keine gültige E-Mail-Adresse hinterlegt. Bitte tragen Sie diese im Kundenstamm nach.");
+
+        if (db.Positionen.Count == 0) { fehler.Add("Keine Rechnungspositionen (FACREGEL) in der Datenbank gefunden."); return fehler; }
+        decimal dbNetto = Math.Round(db.Positionen.Sum(p => p.GesamtNetto), 2);
+        decimal dbMwst = Math.Round(db.Positionen.Sum(p => p.GesamtNetto * (p.MwstProzent / 100m)), 2);
+        decimal dbBrutto = Math.Round(dbNetto + dbMwst, 2);
+
+        if (pdf.NettoBetrag is decimal pn && Math.Abs(pn - dbNetto) > 0.02m) fehler.Add($"Nettobetrag weicht ab: PDF = {pn:N2} EUR | DB = {dbNetto:N2} EUR");
+        if (pdf.MwstBetrag is decimal pm && Math.Abs(pm - dbMwst) > 0.02m) fehler.Add($"MwSt.-Betrag weicht ab: PDF = {pm:N2} EUR | DB = {dbMwst:N2} EUR");
+        if (pdf.BruttoBetrag is decimal pb && Math.Abs(pb - dbBrutto) > 0.02m) fehler.Add($"Bruttobetrag weicht ab: PDF = {pb:N2} EUR | DB = {dbBrutto:N2} EUR");
+        return fehler;
+    }
+
+    [GeneratedRegex(@"(?:Rechnungsnummer|Rechnung-Nr\.?|Rechnungs-Nr\.?|Rechnung\s*Nr\.?)\s*[:\-]?\s*([A-Z0-9\-\/]+)", RegexOptions.IgnoreCase)] private static partial Regex ReNrRegex();
+    [GeneratedRegex(@"Nettobetrag.*?Mwst.*?Gesamtbetrag\s*\S*\s*([0-9\.]+,[0-9]{2})\s+([0-9\.]+,[0-9]{2})\s+([0-9\.]+,[0-9]{2})", RegexOptions.IgnoreCase)] private static partial Regex SummenBlockRegex();
+    [GeneratedRegex(@"(?:Nettobetrag|Summe\s+Netto|Netto)\s*[:\-]?\s*([0-9\.]+,[0-9]{2})", RegexOptions.IgnoreCase)] private static partial Regex NettoRegex();
+    [GeneratedRegex(@"(?:MwSt\.?|USt\.?|Mehrwertsteuer|Umsatzsteuer)\s*(?:19\s*%|7\s*%|0\s*%)?\s*[:\-]?\s*([0-9\.]+,[0-9]{2})", RegexOptions.IgnoreCase)] private static partial Regex MwstRegex();
+    [GeneratedRegex(@"(?:Bruttobetrag|Gesamtbetrag|Rechnungsbetrag|Endbetrag)\s*[:\-]?\s*([0-9\.]+,[0-9]{2})", RegexOptions.IgnoreCase)] private static partial Regex BruttoRegex();
+}
+
+--- FILE: src\PdfRechnungsService.Xml.cs ---
+using System.Globalization; using System.Security; using System.Text; using System.Text.RegularExpressions;
+namespace xrechnung;
+public static partial class PdfRechnungsService {
+  static string NCur(string? r){var w=(r??"").Trim().ToUpperInvariant();return w is "" or "€" or "EURO"?"EUR":(Regex.IsMatch(w,"^[A-Z]{3}$")?w:"EUR");}
+  static string NLnd(string? r){var l=(r??"").Trim().ToUpperInvariant();return l is "" or "D" or "DEU" or "DEUTSCHLAND"?"DE":(Regex.IsMatch(l,"^[A-Z]{2}$")?l:"DE");}
+  static string? CVat(string? r){if(string.IsNullOrWhiteSpace(r))return null;var c=Regex.Replace(r.Trim().ToUpperInvariant(),@"[\s\.\-\/]","");return Regex.IsMatch(c,@"^[A-Z]{2}[A-Z0-9]{4,14}$")?c:null;}
+  static string Esc(string? x)=>SecurityElement.Escape((x??"").Trim())??"";
+  public static byte[] ErzeugeXRechnungBytes(DbRechnung db, PdfRechnungsDaten _) {
+    var inv=CultureInfo.InvariantCulture; string cur=NCur(db.Waehrung), bL=NLnd(db.Land), sL=NLnd(db.SellerLand);
+    string bNm=!string.IsNullOrWhiteSpace(db.KundenName)?db.KundenName.Trim():$"Kunde {db.KundenNummer}".Trim();
+    string bEm=!string.IsNullOrWhiteSpace(db.KundenEmail)&&db.KundenEmail.Contains("@")?db.KundenEmail.Trim():"kontakt@erokongmbh.info";
+    string bRf=!string.IsNullOrWhiteSpace(db.Referenz)?db.Referenz.Trim():bEm;
+    string sEm=!string.IsNullOrWhiteSpace(db.SellerEmail)&&db.SellerEmail.Contains("@")?db.SellerEmail.Trim():"kontakt@erokongmbh.info";
+    string sTl=string.IsNullOrWhiteSpace(db.SellerPhone)?"0 57 72 / 48 68 698":db.SellerPhone.Trim();
+    string sIb=Regex.Replace(db.SellerIban??"",@"\s+",""), sVt=CVat(db.SellerUstId)??"DE125751009"; string? bVt=CVat(db.UstId);
+    var pos=db.Positionen.Select((x,i)=>{string nr=string.IsNullOrWhiteSpace(x.PositionsNr)?(i+1).ToString(inv):x.PositionsNr.Trim();
+      string tx=string.IsNullOrWhiteSpace(x.Beschreibung)?$"Position {nr}":x.Beschreibung.Trim(); decimal m=x.Menge==0m?1m:x.Menge;
+      decimal zn=x.GesamtNetto!=0m?Math.Round(x.GesamtNetto,2):Math.Round(m*x.Einzelpreis,2);
+      decimal ep=x.Einzelpreis!=0m?x.Einzelpreis:Math.Round(zn/m,2); return (Nr:nr,Tx:tx,M:m,Ep:ep,Zn:zn,Pct:Math.Round(x.MwstProzent,2));}).ToList();
+    var grp=pos.GroupBy(x=>x.Pct).Select(g=>{decimal b=Math.Round(g.Sum(y=>y.Zn),2);return(Pct:g.Key,B:b,T:Math.Round(b*(g.Key/100m),2),Cat:g.Key>0m?"S":"Z");}).ToList();
+    decimal net=Math.Round(grp.Sum(g=>g.B),2), tax=Math.Round(grp.Sum(g=>g.T),2), grs=Math.Round(net+tax,2);
+    var sb=new StringBuilder(); sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+    sb.AppendLine("<rsm:CrossIndustryInvoice xmlns:rsm=\"urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100\" xmlns:ram=\"urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100\" xmlns:udt=\"urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100\">");
+    sb.AppendLine("<rsm:ExchangedDocumentContext><ram:BusinessProcessSpecifiedDocumentContextParameter><ram:ID>urn:fdc:peppol.eu:2017:poacc:billing:01:1.0</ram:ID></ram:BusinessProcessSpecifiedDocumentContextParameter><ram:GuidelineSpecifiedDocumentContextParameter><ram:ID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter></rsm:ExchangedDocumentContext>");
+    sb.AppendLine($"<rsm:ExchangedDocument><ram:ID>{Esc(db.RechnungsNummer)}</ram:ID><ram:TypeCode>380</ram:TypeCode><ram:IssueDateTime><udt:DateTimeString format=\"102\">{db.RechnungsDatum:yyyyMMdd}</udt:DateTimeString></ram:IssueDateTime></rsm:ExchangedDocument><rsm:SupplyChainTradeTransaction>");
+    foreach(var l in pos){string c=l.Pct>0m?"S":"Z";sb.AppendLine($"<ram:IncludedSupplyChainTradeLineItem><ram:AssociatedDocumentLineDocument><ram:LineID>{Esc(l.Nr)}</ram:LineID></ram:AssociatedDocumentLineDocument><ram:SpecifiedTradeProduct><ram:Name>{Esc(l.Tx)}</ram:Name></ram:SpecifiedTradeProduct><ram:SpecifiedLineTradeAgreement><ram:NetPriceProductTradePrice><ram:ChargeAmount>{l.Ep.ToString("0.00",inv)}</ram:ChargeAmount></ram:NetPriceProductTradePrice></ram:SpecifiedLineTradeAgreement><ram:SpecifiedLineTradeDelivery><ram:BilledQuantity unitCode=\"C62\">{l.M.ToString("0.####",inv)}</ram:BilledQuantity></ram:SpecifiedLineTradeDelivery><ram:SpecifiedLineTradeSettlement><ram:ApplicableTradeTax><ram:TypeCode>VAT</ram:TypeCode><ram:CategoryCode>{c}</ram:CategoryCode><ram:RateApplicablePercent>{l.Pct.ToString("0.00",inv)}</ram:RateApplicablePercent></ram:ApplicableTradeTax><ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>{l.Zn.ToString("0.00",inv)}</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation></ram:SpecifiedLineTradeSettlement></ram:IncludedSupplyChainTradeLineItem>");}
+    sb.AppendLine($"<ram:ApplicableHeaderTradeAgreement><ram:BuyerReference>{Esc(bRf)}</ram:BuyerReference><ram:SellerTradeParty><ram:Name>{Esc(db.SellerName)}</ram:Name><ram:DefinedTradeContact><ram:PersonName>Buchhaltung</ram:PersonName><ram:TelephoneUniversalCommunication><ram:CompleteNumber>{Esc(sTl)}</ram:CompleteNumber></ram:TelephoneUniversalCommunication><ram:EmailURIUniversalCommunication><ram:URIID>{Esc(sEm)}</ram:URIID></ram:EmailURIUniversalCommunication></ram:DefinedTradeContact><ram:PostalTradeAddress><ram:PostcodeCode>{Esc(db.SellerPlz)}</ram:PostcodeCode><ram:LineOne>{Esc(db.SellerStrasse)}</ram:LineOne><ram:CityName>{Esc(db.SellerOrt)}</ram:CityName><ram:CountryID>{Esc(sL)}</ram:CountryID></ram:PostalTradeAddress><ram:URIUniversalCommunication><ram:URIID schemeID=\"EM\">{Esc(sEm)}</ram:URIID></ram:URIUniversalCommunication><ram:SpecifiedTaxRegistration><ram:ID schemeID=\"VA\">{Esc(sVt)}</ram:ID></ram:SpecifiedTaxRegistration></ram:SellerTradeParty>");
+    string bVx=bVt is null?"":$"<ram:SpecifiedTaxRegistration><ram:ID schemeID=\"VA\">{Esc(bVt)}</ram:ID></ram:SpecifiedTaxRegistration>";
+    sb.AppendLine($"<ram:BuyerTradeParty><ram:Name>{Esc(bNm)}</ram:Name><ram:PostalTradeAddress><ram:PostcodeCode>{Esc(db.Plz)}</ram:PostcodeCode><ram:LineOne>{Esc(db.Strasse)}</ram:LineOne><ram:CityName>{Esc(db.Ort)}</ram:CityName><ram:CountryID>{Esc(bL)}</ram:CountryID></ram:PostalTradeAddress><ram:URIUniversalCommunication><ram:URIID schemeID=\"EM\">{Esc(bEm)}</ram:URIID></ram:URIUniversalCommunication>{bVx}</ram:BuyerTradeParty></ram:ApplicableHeaderTradeAgreement>");
+    sb.AppendLine($"<ram:ApplicableHeaderTradeDelivery><ram:ActualDeliverySupplyChainEvent><ram:OccurrenceDateTime><udt:DateTimeString format=\"102\">{db.RechnungsDatum:yyyyMMdd}</udt:DateTimeString></ram:OccurrenceDateTime></ram:ActualDeliverySupplyChainEvent></ram:ApplicableHeaderTradeDelivery>");
+    sb.AppendLine($"<ram:ApplicableHeaderTradeSettlement><ram:InvoiceCurrencyCode>{Esc(cur)}</ram:InvoiceCurrencyCode><ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>58</ram:TypeCode><ram:PayeePartyCreditorFinancialAccount><ram:IBANID>{Esc(sIb)}</ram:IBANID></ram:PayeePartyCreditorFinancialAccount></ram:SpecifiedTradeSettlementPaymentMeans>");
+    foreach(var g in grp)sb.AppendLine($"<ram:ApplicableTradeTax><ram:CalculatedAmount>{g.T.ToString("0.00",inv)}</ram:CalculatedAmount><ram:TypeCode>VAT</ram:TypeCode><ram:BasisAmount>{g.B.ToString("0.00",inv)}</ram:BasisAmount><ram:CategoryCode>{g.Cat}</ram:CategoryCode><ram:RateApplicablePercent>{g.Pct.ToString("0.00",inv)}</ram:RateApplicablePercent></ram:ApplicableTradeTax>");
+    string pt=string.IsNullOrWhiteSpace(db.Zahlungsbedingung)?"":$"<ram:Description>{Esc(db.Zahlungsbedingung)}</ram:Description>";
+    sb.AppendLine($"<ram:SpecifiedTradePaymentTerms>{pt}<ram:DueDateDateTime><udt:DateTimeString format=\"102\">{db.FaelligkeitsDatum:yyyyMMdd}</udt:DateTimeString></ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms>");
+    sb.AppendLine($"<ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:LineTotalAmount>{net.ToString("0.00",inv)}</ram:LineTotalAmount><ram:TaxBasisTotalAmount>{net.ToString("0.00",inv)}</ram:TaxBasisTotalAmount><ram:TaxTotalAmount currencyID=\"{Esc(cur)}\">{tax.ToString("0.00",inv)}</ram:TaxTotalAmount><ram:GrandTotalAmount>{grs.ToString("0.00",inv)}</ram:GrandTotalAmount><ram:DuePayableAmount>{grs.ToString("0.00",inv)}</ram:DuePayableAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation></ram:ApplicableHeaderTradeSettlement></rsm:SupplyChainTradeTransaction></rsm:CrossIndustryInvoice>");
+    return Encoding.UTF8.GetBytes(sb.ToString()); } }
+
+
+--- FILE: src\Program.cs ---
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Styling;
+using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
+
+namespace xrechnung;
+
+public class XrApp : Application
+{
+    public override void Initialize()
+    {
+        RequestedThemeVariant = ThemeVariant.Light;
+        Styles.Add(new FluentTheme());
+    }
+}
+
+internal class Program
+{
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    private delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
+
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmodWinEventProc, WinEventDelegate lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
+
+    private static WinEventDelegate? _outlookEventDelegate;
+    public static volatile bool OutlookHintergrundStartAktiv = false;
+    private static string _connStr = "DSN=remote_ads;"; private static volatile bool _pdcExportAktiv = false; private static long _outlookBlockBisTicks = 0; private static bool IstOutlookBlockAktiv() => _pdcExportAktiv || DateTime.UtcNow.Ticks < Interlocked.Read(ref _outlookBlockBisTicks);
+
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+    private static IntPtr FindePdcHauptfenster()
+    {
+        var pdcPids = Process.GetProcesses()
+            .Where(p => p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase))
+            .Select(p => (uint)p.Id)
+            .ToHashSet();
+        if (pdcPids.Count == 0) return IntPtr.Zero;
+
+        IntPtr hauptHwnd = IntPtr.Zero;
+        EnumWindows((hWnd, _) =>
+        {
+            if (!IsWindowVisible(hWnd)) return true;
+            GetWindowThreadProcessId(hWnd, out uint pid);
+            if (pdcPids.Contains(pid) && GetWindow(hWnd, 4) == IntPtr.Zero)
+            {
+                var sb = new StringBuilder(256);
+                GetWindowText(hWnd, sb, sb.Capacity);
+                string titel = sb.ToString();
+                if (!string.IsNullOrWhiteSpace(titel) &&
+                    !titel.Contains("Vorschau", StringComparison.OrdinalIgnoreCase) &&
+                    !titel.Contains("Preview", StringComparison.OrdinalIgnoreCase))
+                {
+                    hauptHwnd = hWnd;
+                    return false;
+                }
+            }
+            return true;
+        }, IntPtr.Zero);
+        return hauptHwnd != IntPtr.Zero ? hauptHwnd : FindeSichtbaresPdcFenster();
+    }
+
+    public static async Task<bool> StarteOutlookHinterPdcAsync()
+    {
+        if (IstOutlookAktiv()) return true;
+        OutlookHintergrundStartAktiv = true;
+        IntPtr callerHwnd = GetForegroundWindow();
+        try
+        {
+            for (int w = 0; w < 20 && Process.GetProcessesByName("OUTLOOK").Length > 0; w++) await Task.Delay(100);
+            using var p = Process.Start(new ProcessStartInfo("outlook.exe") { UseShellExecute = true });
+            try { p?.WaitForInputIdle(5000); } catch { }
+            for (int i = 0; i < 100; i++)
+            {
+                await Task.Delay(100);
+                IntPtr h = FindeOutlookHauptfenster();
+                if (h != IntPtr.Zero)
+                {
+                    SetWindowPos(h, (IntPtr)(-2), 0, 0, 0, 0, 0x0013);
+                    ShowWindow(h, 0);
+                    dynamic? exp = null;
+                    try
+                    {
+                        Type? t = Type.GetTypeFromProgID("Outlook.Application");
+                        if (t != null) { dynamic? app = Activator.CreateInstance(t); if (app is not null) { exp = app.ActiveExplorer(); if (exp is null) { var ns = app.GetNamespace("MAPI"); var folder = ns is not null ? ns.GetDefaultFolder(6) : null; exp = folder is not null ? folder.GetExplorer(false) : null; } } }
+                    }
+                    catch { }
+                    if (exp == null && i < 30) continue;
+
+                    await Task.Delay(500);
+                    OutlookHintergrundStartAktiv = false;
+                    await Task.Delay(30);
+                    if (!IsWindowVisible(h) && exp is not null) { try { dynamic dExp = exp; dExp.Display(); } catch { } }
+                    h = FindeOutlookHauptfenster();
+                    IntPtr pdcMain = FindePdcHauptfenster();
+                    ShowWindow(h, 4);
+                    SetWindowPos(h, pdcMain != IntPtr.Zero ? pdcMain : (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                    SetForegroundWindow(h);
+                    SetWindowPos(h, pdcMain != IntPtr.Zero ? pdcMain : (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                    var fw = new FLASHWINFO { cbSize = (uint)Marshal.SizeOf<FLASHWINFO>(), hwnd = h, dwFlags = 0 };
+                    FlashWindowEx(ref fw);
+                    if (callerHwnd != IntPtr.Zero) SetForegroundWindow(callerHwnd);
+                    return true;
+                }
+            }
+            return IstOutlookAktiv();
+        }
+        finally
+        {
+            OutlookHintergrundStartAktiv = false;
+            _pdcExportAktiv = false;
+            Interlocked.Exchange(ref _outlookBlockBisTicks, 0);
+        }
+    }
+
+[StructLayout(LayoutKind.Sequential)] private struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout; }
+    [DllImport("user32.dll")] private static extern bool FlashWindowEx(ref FLASHWINFO pwfi);
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        for (int i = 0; i < args.Length - 1; i++)
+            if (args[i].Equals("--conn", StringComparison.OrdinalIgnoreCase)) _connStr = args[i + 1];
+
+        if (args.Contains("--watch", StringComparer.OrdinalIgnoreCase))
+            return AppBuilder.Configure<XrApp>().UsePlatformDetect()
+                .AfterSetup(_ => Task.Run(() => StarteTempWatcher(_connStr)))
+                .StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
+
+        return 0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WINDOWPLACEMENT
+    {
+        public int length;
+        public int flags;
+        public int showCmd;
+        public System.Drawing.Point ptMinPosition;
+        public System.Drawing.Point ptMaxPosition;
+        public System.Drawing.Rectangle rcNormalPosition;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPlacement(IntPtr hWnd, [In] ref WINDOWPLACEMENT lpwndpl);
+
+    private static IntPtr FindeOutlookHauptfenster()
+    {
+        IntPtr gefunden = IntPtr.Zero;
+        EnumWindows((hWnd, _) =>
+        {
+            var cls = new StringBuilder(64);
+            GetClassName(hWnd, cls, cls.Capacity);
+            if (cls.ToString() == "rctrl_renwnd32")
+            {
+                var title = new StringBuilder(256);
+                GetWindowText(hWnd, title, title.Capacity);
+                if (title.ToString().EndsWith("Outlook", StringComparison.OrdinalIgnoreCase))
+                {
+                    gefunden = hWnd;
+                    return false;
+                }
+            }
+            return true;
+        }, IntPtr.Zero);
+        return gefunden;
+    }
+
+    private static bool IstOutlookAktiv() { IntPtr h = FindeOutlookHauptfenster(); return h != IntPtr.Zero && IsWindowVisible(h); }
+
+    private static async Task UeberwacheOutlookProzesseAsync()
+    {
+        var knownPids = new HashSet<int>();
+        foreach (var p in Process.GetProcessesByName("OUTLOOK")) { knownPids.Add(p.Id); p.Dispose(); }
+
+        while (true)
+        {
+            await Task.Delay(30);
+            var processes = Process.GetProcessesByName("OUTLOOK");
+            var currentPids = new HashSet<int>();
+            foreach (var proc in processes)
+            {
+                currentPids.Add(proc.Id);
+                if (!knownPids.Contains(proc.Id))
+                {
+                    if (IstOutlookBlockAktiv() && !OutlookHintergrundStartAktiv)
+                    {
+                        try { proc.Kill(); } catch { }
+                    }
+                    else
+                    {
+                        knownPids.Add(proc.Id);
+                    }
+                }
+                proc.Dispose();
+            }
+            knownPids.IntersectWith(currentPids);
+        }
+    }
+
+    private static void StarteEchtzeitOutlookBlocker()
+    {
+        _outlookEventDelegate = (_, _, hwnd, idObject, _, _, _) =>
+        {
+            if ((!IstOutlookBlockAktiv() && !OutlookHintergrundStartAktiv) || idObject != 0 || hwnd == IntPtr.Zero) return;
+            var cls = new StringBuilder(64);
+            GetClassName(hwnd, cls, cls.Capacity);
+            string c = cls.ToString();
+            if (OutlookHintergrundStartAktiv)
+            {
+                GetWindowThreadProcessId(hwnd, out uint pid);
+                try
+                {
+                    if (Process.GetProcessById((int)pid).ProcessName.Equals("OUTLOOK", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var pdc = FindePdcHauptfenster();
+                        SetWindowPos(hwnd, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                        ShowWindow(hwnd, 0);
+                        return;
+                    }
+                }
+                catch { }
+            }
+            if (c == "rctrl_renwnd32")
+            {
+                var title = new StringBuilder(256);
+                GetWindowText(hwnd, title, title.Capacity);
+                if (title.ToString().Contains("Nachricht", StringComparison.OrdinalIgnoreCase) || title.ToString().Contains("Message", StringComparison.OrdinalIgnoreCase))
+                {
+                    SetWindowPos(hwnd, IntPtr.Zero, -32000, -32000, 0, 0, 0x0095);
+                    ShowWindow(hwnd, 0);
+                }
+            }
+        };
+        SetWinEventHook(0x0003, 0x8005, IntPtr.Zero, _outlookEventDelegate, 0, 0, 0);
+    }
+
+    private static void VerwalteOutlookNachrichtenFenster()
+    {
+        while (true)
+        {
+            if (!IstOutlookBlockAktiv() && !OutlookHintergrundStartAktiv) { Thread.Sleep(15); continue; }
+            var outPids = OutlookHintergrundStartAktiv
+                ? Process.GetProcessesByName("OUTLOOK").Select(p => { int id = p.Id; p.Dispose(); return (uint)id; }).ToHashSet()
+                : [];
+            EnumWindows((hWnd, _) =>
+            {
+                if (outPids.Count > 0 && OutlookHintergrundStartAktiv)
+                {
+                    GetWindowThreadProcessId(hWnd, out uint pid);
+                    if (outPids.Contains(pid) && OutlookHintergrundStartAktiv)
+                    {
+                        var pdc = FindePdcHauptfenster(); SetWindowPos(hWnd, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                        ShowWindow(hWnd, 0);
+                        return true;
+                    }
+                }
+                var cls = new StringBuilder(64);
+                GetClassName(hWnd, cls, cls.Capacity);
+                string c = cls.ToString();
+                var title = new StringBuilder(256);
+                GetWindowText(hWnd, title, title.Capacity);
+                string t = title.ToString();
+                if (c == "rctrl_renwnd32")
+                {
+                    bool istCompose = t.Contains("Nachricht", StringComparison.OrdinalIgnoreCase) || t.Contains("Message", StringComparison.OrdinalIgnoreCase);
+                    if (istCompose)
+                    {
+                        SetWindowPos(hWnd, IntPtr.Zero, -32000, -32000, 0, 0, 0x0095);
+                        ShowWindow(hWnd, 0);
+                        PostMessage(hWnd, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                    }
+                    else if (OutlookHintergrundStartAktiv)
+                    {
+                        var pdc = FindePdcHauptfenster(); SetWindowPos(hWnd, pdc != IntPtr.Zero ? pdc : (IntPtr)1, 0, 0, 0, 0, 0x0013);
+                    }
+                }
+                else if (c == "#32770" && t.Contains("Outlook", StringComparison.OrdinalIgnoreCase))
+                {
+                    PostMessage(hWnd, 0x0111, (IntPtr)7, IntPtr.Zero);
+                }
+                return true;
+            }, IntPtr.Zero);
+            Thread.Sleep(5);
+        }
+    }
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr hWnd);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLong")] private static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLong")] private static extern int SetWindowLong32(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+    [DllImport("user32.dll")] private static extern bool EnableWindow(IntPtr hWnd, bool bEnable);
+
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int nIndex);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    private static IntPtr FindeSichtbaresPdcFenster()
+    {
+        var pdcPids = Process.GetProcesses()
+            .Where(p => p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase))
+            .Select(p => (uint)p.Id)
+            .ToHashSet();
+        if (pdcPids.Count == 0) return IntPtr.Zero;
+
+        IntPtr vorschauHwnd = IntPtr.Zero;
+        IntPtr fallbackHwnd = IntPtr.Zero;
+
+        EnumWindows((hWnd, _) =>
+        {
+            if (!IsWindowVisible(hWnd)) return true;
+            GetWindowThreadProcessId(hWnd, out uint pid);
+            if (pdcPids.Contains(pid))
+            {
+                var sb = new StringBuilder(256);
+                GetWindowText(hWnd, sb, sb.Capacity);
+                string titel = sb.ToString();
+                if (!string.IsNullOrWhiteSpace(titel))
+                {
+                    if (titel.Contains("Vorschau", StringComparison.OrdinalIgnoreCase) ||
+                        titel.Contains("Preview", StringComparison.OrdinalIgnoreCase))
+                    {
+                        vorschauHwnd = hWnd;
+                        return false;
+                    }
+                    if (fallbackHwnd == IntPtr.Zero) fallbackHwnd = hWnd;
+                }
+            }
+            return true;
+        }, IntPtr.Zero);
+
+        return vorschauHwnd != IntPtr.Zero ? vorschauHwnd : fallbackHwnd;
+    }
+
+    private static void ZeigeDialogVorPdc(Window dlg)
+    {
+        IntPtr ownerHwnd = FindeSichtbaresPdcFenster();
+
+        dlg.Topmost = true;
+        dlg.WindowStartupLocation = WindowStartupLocation.Manual;
+        int sw = GetSystemMetrics(0);
+        int sh = GetSystemMetrics(1);
+        int w = (int)(dlg.Width > 0 ? dlg.Width : 520);
+        int h = (int)(dlg.Height > 0 ? dlg.Height : 340);
+        int x = Math.Max(20, (sw - w) / 2);
+        int y = Math.Max(20, (sh - h) / 2);
+        dlg.Position = new PixelPoint(x, y);
+
+        dlg.Show();
+        var dlgHwnd = dlg.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+
+        if (dlgHwnd != IntPtr.Zero)
+        {
+            ShowWindow(dlgHwnd, 5); // SW_SHOW
+            SetWindowPos(dlgHwnd, IntPtr.Zero, x, y, 0, 0, 0x0041);
+
+            // 1. ZUERST Fokus sauber vom aktuellen Vordergrundfenster auf unseren Dialog übertragen
+            IntPtr fg = GetForegroundWindow();
+            uint fgThread = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out _) : 0;
+            uint myThread = GetCurrentThreadId();
+            if (fgThread != 0 && fgThread != myThread)
+            {
+                AttachThreadInput(myThread, fgThread, true);
+                BringWindowToTop(dlgHwnd);
+                SetForegroundWindow(dlgHwnd);
+                AttachThreadInput(myThread, fgThread, false);
+            }
+            else
+            {
+                BringWindowToTop(dlgHwnd);
+                SetForegroundWindow(dlgHwnd);
+            }
+
+            // 2. ERST DANACH die PdC-Vorschau als Owner setzen und sperren (sonst springt Windows zu PS!)
+            if (ownerHwnd != IntPtr.Zero)
+            {
+                int exStyle = GetWindowLong32(dlgHwnd, -20); SetWindowLong32(dlgHwnd, -20, (IntPtr)(exStyle & ~0x00040000)); SetWindowLong32(dlgHwnd, -8, ownerHwnd);
+                dlg.Closing += (_, _) =>
+                {
+                    uint ownThread = GetWindowThreadProcessId(ownerHwnd, out _);
+                    uint myThread = GetCurrentThreadId();
+                    if (ownThread != 0 && ownThread != myThread)
+                    {
+                        AttachThreadInput(myThread, ownThread, true);
+                        BringWindowToTop(ownerHwnd);
+                        SetForegroundWindow(ownerHwnd);
+                        AttachThreadInput(myThread, ownThread, false);
+                    }
+                    else
+                    {
+                        SetForegroundWindow(ownerHwnd);
+                    }
+                };
+            }
+        }
+        dlg.Topmost = false;
+        dlg.Activate();
+    }
+
+    public static void AktivierePdcVorschau()
+    {
+        IntPtr h = FindeSichtbaresPdcFenster();
+        if (h != IntPtr.Zero) { BringWindowToTop(h); SetForegroundWindow(h); }
+    }
+    [StructLayout(LayoutKind.Sequential)] private struct RM_UNIQUE_PROCESS { public int dwProcessId; public System.Runtime.InteropServices.ComTypes.FILETIME ProcessStartTime; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct RM_PROCESS_INFO
+    {
+        public RM_UNIQUE_PROCESS Process;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string strAppName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string strServiceShortName;
+        public int ApplicationType;
+        public uint AppStatus;
+        public uint TSSessionId;
+        [MarshalAs(UnmanagedType.Bool)] public bool bRestartable;
+    }
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmStartSession(out uint pSessionHandle, int dwSessionFlags, string strSessionKey);
+    [DllImport("rstrtmgr.dll")] private static extern int RmEndSession(uint pSessionHandle);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmRegisterResources(uint pSessionHandle, uint nFiles, string[] rgsFileNames, uint nApplications, [In] RM_UNIQUE_PROCESS[]? rgApplications, uint nServices, string[]? rgsServiceNames);
+    [DllImport("rstrtmgr.dll")] private static extern int RmGetList(uint dwSessionHandle, out uint pnProcInfoNeeded, ref uint pnProcInfo, [In, Out] RM_PROCESS_INFO[]? rgAffectedApps, ref uint lpdwRebootReasons);
+
+    private static string ErmittleSperrendenProzess(string dateiPfad)
+    {
+        if (!File.Exists(dateiPfad)) return "";
+        uint handle = 0;
+        try
+        {
+            if (RmStartSession(out handle, 0, Guid.NewGuid().ToString("N")) != 0) return "";
+            if (RmRegisterResources(handle, 1, [dateiPfad], 0, null, 0, null) != 0) return "";
+            uint needed = 0, count = 0, reboot = 0;
+            int res = RmGetList(handle, out needed, ref count, null, ref reboot);
+            if (res == 234 && needed > 0)
+            {
+                var infos = new RM_PROCESS_INFO[needed];
+                count = needed;
+                if (RmGetList(handle, out needed, ref count, infos, ref reboot) == 0)
+                {
+                    var liste = new List<string>();
+                    for (int i = 0; i < count; i++)
+                    {
+                        string procName = "";
+                        try { procName = Process.GetProcessById(infos[i].Process.dwProcessId).ProcessName; } catch { }
+                        string anzeige = string.IsNullOrWhiteSpace(infos[i].strAppName) ? procName : $"{infos[i].strAppName} ({procName}.exe)";
+                        liste.Add($"• {anzeige} [PID {infos[i].Process.dwProcessId}]");
+                    }
+                    return string.Join("\n", liste.Distinct());
+                }
+            }
+        }
+        catch { }
+        finally { if (handle != 0) RmEndSession(handle); }
+        return "";
+    }
+
+    private delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] private struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public POINT pt; }
+    [StructLayout(LayoutKind.Sequential)] private struct MSLLHOOKSTRUCT { public POINT pt; public uint mouseData, flags, time; public IntPtr dwExtraInfo; }
+    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
+    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
+    [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern sbyte GetMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? lpModuleName);
+
+    private static LowLevelMouseProc? _pdcMouseHookDelegate;
+    private static POINT _letzterMailKlickPt;
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int X, int Y);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint dwFlags, int dx, int dy, uint dwData, UIntPtr dwExtraInfo);
+
+    public static void WiederholePdcMailButtonKlick()
+    {
+        IntPtr h = FindeSichtbaresPdcFenster();
+        if (h == IntPtr.Zero) return;
+        BringWindowToTop(h);
+        SetForegroundWindow(h);
+        if (_letzterMailKlickPt.X != 0 || _letzterMailKlickPt.Y != 0)
+        {
+            SetCursorPos(_letzterMailKlickPt.X, _letzterMailKlickPt.Y);
+            Thread.Sleep(60);
+            mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+            Thread.Sleep(30);
+            mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+        }
+    }
+
+    private static bool IstAufPdcMailButton(POINT pt)
+    {
+        IntPtr h = FindeSichtbaresPdcFenster();
+        if (h == IntPtr.Zero) return false;
+        var origin = new POINT { X = 0, Y = 0 };
+        if (!ClientToScreen(h, ref origin)) return false;
+        double scale = 1.0;
+        try { uint dpi = GetDpiForWindow(h); if (dpi > 0) scale = dpi / 96.0; } catch { }
+        double cx = (pt.X - origin.X) / scale;
+        double cy = (pt.Y - origin.Y) / scale;
+        return cx >= 20 && cx <= 56 && cy >= 0 && cy <= 36;
+    }
+
+    private static void StartePdcMailButtonHook()
+    {
+        var t = new Thread(() =>
+        {
+            IntPtr hookId = IntPtr.Zero;
+            bool mailBtnDown = false;
+            _pdcMouseHookDelegate = (nCode, wParam, lParam) =>
+            {
+                int msg = wParam.ToInt32();
+                if (nCode >= 0 && (msg == 0x0201 || msg == 0x0202 || msg == 0x0203))
+                {
+                    var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+                    bool hit = IstAufPdcMailButton(info.pt);
+                    if (msg == 0x0201 || msg == 0x0203)
+                    {
+                        mailBtnDown = hit;
+                        if (hit && !IstOutlookAktiv()) return (IntPtr)1;
+                    }
+                    else if (msg == 0x0202)
+                    {
+                        bool warDown = mailBtnDown;
+                        mailBtnDown = false;
+                        if (warDown && hit)
+                        {
+                            if (!IstOutlookAktiv())
+                            {
+                                _letzterMailKlickPt = info.pt;
+                                Dispatcher.UIThread.Post(() => { var f = new FehlerDialog("Outlook l\u00E4uft nicht", [new FehlerEintrag("Outlook", "Microsoft Outlook ist nicht gestartet. Bitte starten Sie Outlook und versuchen Sie es erneut.")]); ZeigeDialogVorPdc(f); });
+                                return (IntPtr)1;
+                            }
+                            _pdcExportAktiv = true;
+                            Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
+                        }
+                    }
+                }
+                return CallNextHookEx(hookId, nCode, wParam, lParam);
+            };
+            using var p = Process.GetCurrentProcess();
+            using var m = p.MainModule!;
+            hookId = SetWindowsHookEx(14, _pdcMouseHookDelegate, GetModuleHandle(m.ModuleName), 0);
+            while (GetMessage(out _, IntPtr.Zero, 0, 0) > 0) { }
+        }) { IsBackground = true };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+    }
+
+    private static string LadeArchivRoot() { try { var f = Path.Combine(AppContext.BaseDirectory, "appsettings.json"); if (!File.Exists(f)) File.WriteAllText(f, """{"ArchivRootPfad": "C:\\scan"}"""); using var d = System.Text.Json.JsonDocument.Parse(File.ReadAllText(f)); return d.RootElement.GetProperty("ArchivRootPfad").GetString() ?? @"C:\scan"; } catch { return @"C:\scan"; } }
+    private static int StarteTempWatcher(string connStr)
+    {
+        var initPdc = FindeSichtbaresPdcFenster(); if (initPdc != IntPtr.Zero) EnableWindow(initPdc, true);
+        _ = Task.Run(UeberwacheOutlookProzesseAsync);
+        StartePdcMailButtonHook();
+        StarteEchtzeitOutlookBlocker();
+        Task.Run(VerwalteOutlookNachrichtenFenster);
+        string tempDir = Path.GetTempPath();
+        var letzte = new ConcurrentDictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+
+        void VerarbeiteDatei(string pfad)
+        {
+            if (Path.GetFileName(pfad).StartsWith("xr_", StringComparison.OrdinalIgnoreCase)) return;
+            if (letzte.TryGetValue(pfad, out var t0) && (DateTime.UtcNow - t0).TotalSeconds < 2.0) return;
+            letzte[pfad] = DateTime.UtcNow; _pdcExportAktiv = true; Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
+
+            try
+            {
+                long lastLen = -1;
+                for (int i = 0; i < 40; i++)
+                {
+                    if (!File.Exists(pfad)) return;
+                    try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); if (fs.Length > 0 && fs.Length == lastLen) break; lastLen = fs.Length; } catch { }
+                    Thread.Sleep(50);
+                }
+
+                string kopie = Path.Combine(tempDir, "xr_work_" + Guid.NewGuid().ToString("N") + ".pdf"); File.Copy(pfad, kopie, true); var pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie);
+                if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) return;
+
+                if (!IstOutlookAktiv())
+                {
+                    var tcsOut = new TaskCompletionSource<bool>();
+                    Dispatcher.UIThread.Post(() => { var f = new FehlerDialog("Outlook l\u00E4uft nicht", [new FehlerEintrag("Outlook", "Microsoft Outlook ist nicht gestartet. Bitte starten Sie Outlook und versuchen Sie es erneut.")]); f.Closed += (_, _) => tcsOut.TrySetResult(true); ZeigeDialogVorPdc(f); });
+                    tcsOut.Task.GetAwaiter().GetResult();
+                    return;
+                }
+
+                var repo = new PdC54AdsRepository(connStr);
+                var dbR = repo.LadeRechnung(pdfDaten.RechnungsNummer);
+                if (dbR == null)
+                {
+                    var tcsNf = new TaskCompletionSource<bool>();
+                    Dispatcher.UIThread.Post(() => { var f = new FehlerDialog("Rechnung nicht gefunden", [new FehlerEintrag("Datenbank", $"Rechnung {pdfDaten.RechnungsNummer} wurde in PdC nicht gefunden.")]); f.Closed += (_, _) => tcsNf.TrySetResult(true); ZeigeDialogVorPdc(f); });
+                    tcsNf.Task.GetAwaiter().GetResult();
+                    return;
+                }
+
+                var fehler = PdfRechnungsService.ValidierePdfGegenDb(pdfDaten, dbR);
+                if (fehler.Count > 0)
+                {
+                    var eintraege = fehler.Select(m => new FehlerEintrag("Validierung", m)).ToList();
+                    var tcsVal = new TaskCompletionSource<bool>();
+                    Dispatcher.UIThread.Post(() => { var f = new FehlerDialog("Validierungsfehler bei Rechnungsdaten", eintraege); f.Closed += (_, _) => tcsVal.TrySetResult(true); ZeigeDialogVorPdc(f); });
+                    tcsVal.Task.GetAwaiter().GetResult();
+                    return;
+                }
+
+                byte[] xmlBytes = PdfRechnungsService.ErzeugeXRechnungBytes(dbR, pdfDaten);
+                string versandDir = Path.Combine(tempDir, "xr_versand");
+                Directory.CreateDirectory(versandDir);
+                string basisName = Path.GetFileNameWithoutExtension(pfad);
+                string ext = Path.GetExtension(pfad);
+
+                string saubereRgNr = string.Concat((dbR.RechnungsNummer ?? "").Trim()
+                    .Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch)).Trim();
+                string versandDateiName = string.IsNullOrWhiteSpace(saubereRgNr) ? $"{basisName}{ext}" : $"{saubereRgNr}{ext}";
+                string fertigPdf = Path.Combine(versandDir, versandDateiName);
+                PdfRechnungsService.BetteXmlInPdfEin(kopie, fertigPdf, xmlBytes); try { File.Delete(kopie); } catch { } var (xrOk, xrErr) = XRechnungValidatorClient.ValidierePdfAsync(fertigPdf).GetAwaiter().GetResult(); if (!xrOk) { var tcsXr = new TaskCompletionSource<bool>(); Dispatcher.UIThread.Post(() => { var f = new FehlerDialog("XRechnung-Validierung fehlgeschlagen", xrErr.Select(m => new FehlerEintrag("Mustang-Validator", m)).ToList()); f.Closed += (_, _) => tcsXr.TrySetResult(true); ZeigeDialogVorPdc(f); }); tcsXr.Task.GetAwaiter().GetResult(); return; }
+
+                string saubererFirmenname = string.Concat((dbR.KundenName ?? "").Trim()
+                    .Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch)).Trim();
+                string archivBasis = string.IsNullOrWhiteSpace(saubereRgNr) ? basisName : saubereRgNr; string archivDateiName = string.IsNullOrWhiteSpace(saubererFirmenname) ? $"{archivBasis}{ext}" : $"{archivBasis}-{saubererFirmenname}{ext}";
+                string zielDatei = Path.Combine(LadeArchivRoot(), dbR.RechnungsDatum.ToString("yyyy"), dbR.RechnungsDatum.ToString("MM"), "AR", archivDateiName);
+                if (File.Exists(zielDatei))
+                {
+                    var tcsUeb = new TaskCompletionSource<bool>();
+                    Dispatcher.UIThread.Post(() => { var dlg = new UeberschreibenDialog(zielDatei, ErmittleSperrendenProzess); dlg.Closed += (_, _) => tcsUeb.TrySetResult(dlg.SollUeberschreiben); ZeigeDialogVorPdc(dlg); });
+                    if (!tcsUeb.Task.GetAwaiter().GetResult()) return;
+                }
+
+                string betreff = Path.GetFileNameWithoutExtension(pfad);
+                string text = $"Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere {betreff} als XRechnung-PDF.\n\nMit freundlichen Gr\u00FC\u00DFen";
+                _pdcExportAktiv = false; var tcsMail = new TaskCompletionSource<bool>();
+                Dispatcher.UIThread.Post(() => { var mailDlg = new MailProxyDialog(dbR.KundenEmail.Trim(), betreff, text, fertigPdf, zielDatei, ErmittleSperrendenProzess); mailDlg.Closed += (_, _) => tcsMail.TrySetResult(mailDlg.WurdeGesendet); ZeigeDialogVorPdc(mailDlg); });
+                tcsMail.Task.GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                var tcsErr = new TaskCompletionSource<bool>();
+                Dispatcher.UIThread.Post(() => { var errDlg = new SendenFehlerDialog("Fehler bei der Rechnungsverarbeitung", ex.Message, ""); errDlg.Closed += (_, _) => tcsErr.TrySetResult(true); ZeigeDialogVorPdc(errDlg); });
+                tcsErr.Task.GetAwaiter().GetResult();
+            }
+            finally { _pdcExportAktiv = false; letzte.TryRemove(pfad, out _); }
+        }
+
+        using var fsw = new FileSystemWatcher(tempDir, "*.pdf") { IncludeSubdirectories = false, NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime };
+        fsw.Created += (_, e) => Task.Run(() => VerarbeiteDatei(e.FullPath));
+        fsw.Changed += (_, e) => Task.Run(() => VerarbeiteDatei(e.FullPath));
+        fsw.EnableRaisingEvents = true;
+        Thread.Sleep(Timeout.Infinite);
+        return 0;
+    }
+}
+
+
+--- FILE: src\SendenFehlerDialog.cs ---
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+
+namespace xrechnung;
+
+public class SendenFehlerDialog : Window
+{
+    private readonly DispatcherTimer? _lockTimer;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RM_UNIQUE_PROCESS { public int dwProcessId; public System.Runtime.InteropServices.ComTypes.FILETIME ProcessStartTime; }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct RM_PROCESS_INFO
+    {
+        public RM_UNIQUE_PROCESS Process;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string strAppName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string strServiceShortName;
+        public int ApplicationType;
+        public uint AppStatus;
+        public uint TSSessionId;
+        [MarshalAs(UnmanagedType.Bool)] public bool bRestartable;
+    }
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmStartSession(out uint pSessionHandle, int dwSessionFlags, string strSessionKey);
+    [DllImport("rstrtmgr.dll")] private static extern int RmEndSession(uint pSessionHandle);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmRegisterResources(uint pSessionHandle, uint nFiles, string[] rgsFilenames, uint nApplications, IntPtr rgApplications, uint nServices, string[]? rgsServiceNames);
+    [DllImport("rstrtmgr.dll")] private static extern int RmGetList(uint dwSessionHandle, out uint pnProcInfoNeeded, ref uint pnProcInfo, [In, Out] RM_PROCESS_INFO[]? rgAffectedApps, ref uint lpdwRebootReasons);
+
+    private static string PruefeDateiSperre(string dateiPfad)
+    {
+        dateiPfad = (dateiPfad ?? "").Trim();
+        if (string.IsNullOrEmpty(dateiPfad) || !File.Exists(dateiPfad)) return "";
+
+        try
+        {
+            if (File.GetAttributes(dateiPfad).HasFlag(FileAttributes.ReadOnly))
+                return "Datei ist schreibgeschützt (ReadOnly-Attribut gesetzt)";
+
+            using var fs = new FileStream(dateiPfad, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return "";
+        }
+        catch { }
+
+        if (RmStartSession(out uint handle, 0, Guid.NewGuid().ToString("N")) == 0)
+        {
+            try
+            {
+                if (RmRegisterResources(handle, 1, new[] { dateiPfad }, 0, IntPtr.Zero, 0, null) == 0)
+                {
+                    uint needed = 0, count = 0, reasons = 0;
+                    if (RmGetList(handle, out needed, ref count, null, ref reasons) == 234 && needed > 0)
+                    {
+                        var infos = new RM_PROCESS_INFO[needed];
+                        count = needed;
+                        if (RmGetList(handle, out needed, ref count, infos, ref reasons) == 0 && count > 0)
+                        {
+                            var namen = infos.Take((int)count).Select(p =>
+                            {
+                                string exe = "";
+                                try { exe = Process.GetProcessById(p.Process.dwProcessId).ProcessName + ".exe"; } catch { }
+                                return string.IsNullOrWhiteSpace(exe) ? $"{p.strAppName} (PID {p.Process.dwProcessId})" : $"{p.strAppName} ({exe}, PID {p.Process.dwProcessId})";
+                            }).Distinct();
+                            string res = string.Join(", ", namen);
+                            if (!string.IsNullOrWhiteSpace(res)) return res;
+                        }
+                    }
+                }
+            }
+            finally { RmEndSession(handle); }
+        }
+
+        return "Anderer Prozess / Programm (Datei ist geöffnet oder gesperrt)";
+    }
+
+    public SendenFehlerDialog(string titel, string nachricht, string sperrInfo, string? zielDateiPfad = null, Func<string, string>? _ = null, bool zeigeOutlookStarten = false)
+    {
+        Title = titel;
+        Width = 640;
+        SizeToContent = SizeToContent.Height;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Topmost = false;
+        CanResize = false;
+        ShowInTaskbar = false;
+        SystemDecorations = SystemDecorations.None;
+        Background = Brushes.White;
+
+        // Satter roter Kopfbalken wie bei UeberschreibenDialog / FehlerDialog
+        var headerBanner = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(198, 40, 40)),
+            Padding = new Thickness(18, 13),
+            Child = new TextBlock
+            {
+                Text = titel,
+                FontSize = 15,
+                FontWeight = FontWeight.Bold,
+                Foreground = Brushes.White,
+                TextWrapping = TextWrapping.Wrap
+            }
+        };
+
+        var lblMsg = new TextBlock
+        {
+            Text = nachricht,
+            FontSize = 13,
+            Foreground = new SolidColorBrush(Color.FromRgb(35, 35, 35)),
+            TextWrapping = TextWrapping.Wrap
+        };
+
+        string initialeSperre = !string.IsNullOrWhiteSpace(zielDateiPfad) ? PruefeDateiSperre(zielDateiPfad) : sperrInfo;
+        if (string.IsNullOrWhiteSpace(initialeSperre)) initialeSperre = sperrInfo;
+
+        var sperrBox = new Border
+        {
+            IsVisible = !string.IsNullOrWhiteSpace(initialeSperre),
+            Background = new SolidColorBrush(Color.FromRgb(255, 235, 238)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(229, 115, 115)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(3),
+            Padding = new Thickness(12, 9)
+        };
+
+        var lblSperre = new TextBlock
+        {
+            Text = $"Gesperrt durch: {initialeSperre}",
+            FontSize = 12.5,
+            FontWeight = FontWeight.Bold,
+            Foreground = new SolidColorBrush(Color.FromRgb(183, 28, 28)),
+            TextWrapping = TextWrapping.Wrap
+        };
+        sperrBox.Child = lblSperre;
+
+        var btnKill = new Button
+        {
+            Content = "Sperrendes Programm beenden",
+            Tag = initialeSperre,
+            IsVisible = !string.IsNullOrWhiteSpace(initialeSperre) && initialeSperre.Contains("PID "),
+            Background = new SolidColorBrush(Color.FromRgb(198, 40, 40)),
+            Foreground = Brushes.White,
+            FontWeight = FontWeight.SemiBold,
+            Padding = new Thickness(14, 8)
+        };
+        btnKill.Click += (_, _) =>
+        {
+            if (btnKill.Tag is not string info) return;
+            foreach (Match m in Regex.Matches(info, @"PID\s+(\d+)"))
+            {
+                if (int.TryParse(m.Groups[1].Value, out int pid) && pid > 4 && pid != Environment.ProcessId)
+                {
+                    try
+                    {
+                        var p = Process.GetProcessById(pid);
+                        if (!p.ProcessName.Equals("OUTLOOK", StringComparison.OrdinalIgnoreCase) &&
+                            !p.ProcessName.Equals("PDCWin", StringComparison.OrdinalIgnoreCase))
+                            p.Kill();
+                    }
+                    catch { }
+                }
+            }
+        };
+
+        var btnSchreibschutz = new Button
+        {
+            Content = "Schreibschutz entfernen",
+            IsVisible = !string.IsNullOrWhiteSpace(zielDateiPfad) && File.Exists(zielDateiPfad) && File.GetAttributes(zielDateiPfad).HasFlag(FileAttributes.ReadOnly),
+            Padding = new Thickness(14, 8)
+        };
+        btnSchreibschutz.Click += (_, _) =>
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(zielDateiPfad) && File.Exists(zielDateiPfad))
+                    File.SetAttributes(zielDateiPfad, File.GetAttributes(zielDateiPfad) & ~FileAttributes.ReadOnly);
+            }
+            catch { }
+        };
+
+        var btnOutlookStarten = new Button
+        {
+            Content = "Outlook starten",
+            IsVisible = zeigeOutlookStarten,
+            Background = new SolidColorBrush(Color.FromRgb(25, 103, 210)),
+            Foreground = Brushes.White,
+            FontWeight = FontWeight.SemiBold,
+            Padding = new Thickness(14, 8)
+        };
+        btnOutlookStarten.Click += async (_, _) =>
+        {
+            this.IsEnabled = false;
+            btnOutlookStarten.Content = "Outlook wird gestartet...";
+            await Program.StarteOutlookHinterPdcAsync();
+            Close();
+        };
+
+        var btnAbbrechen = new Button
+        {
+            Content = "Abbrechen",
+            Padding = new Thickness(16, 8)
+        };
+        btnAbbrechen.Click += (_, _) => Close();
+
+        if (!string.IsNullOrWhiteSpace(zielDateiPfad))
+        {
+            _lockTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            _lockTimer.Tick += (_, _) =>
+            {
+                string akt = PruefeDateiSperre(zielDateiPfad);
+                if (string.IsNullOrEmpty(akt))
+                {
+                    _lockTimer.Stop();
+                    Close();
+                    return;
+                }
+                lblSperre.Text = $"Gesperrt durch: {akt}";
+                sperrBox.IsVisible = true;
+                btnKill.Tag = akt;
+                btnKill.IsVisible = akt.Contains("PID ");
+                btnSchreibschutz.IsVisible = File.Exists(zielDateiPfad) && File.GetAttributes(zielDateiPfad).HasFlag(FileAttributes.ReadOnly);
+            };
+            FileSystemWatcher? fsw = null;
+            try
+            {
+                string? dir = Path.GetDirectoryName(zielDateiPfad);
+                string fileName = Path.GetFileName(zielDateiPfad);
+                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                {
+                    fsw = new FileSystemWatcher(dir, fileName)
+                    {
+                        NotifyFilter = NotifyFilters.Attributes | NotifyFilters.FileName | NotifyFilters.LastWrite
+                    };
+                    Action checkFreigabe = () => Dispatcher.UIThread.Post(() =>
+                    {
+                        if (string.IsNullOrEmpty(PruefeDateiSperre(zielDateiPfad))) { _lockTimer.Stop(); Close(); }
+                    });
+                    fsw.Changed += (_, _) => checkFreigabe();
+                    fsw.Deleted += (_, _) => checkFreigabe();
+                    fsw.Renamed += (_, _) => checkFreigabe();
+                    fsw.EnableRaisingEvents = true;
+                }
+            }
+            catch { }
+
+            _lockTimer.Start();
+            Closed += (_, _) => { _lockTimer.Stop(); fsw?.Dispose(); };
+        }
+
+        var body = new StackPanel
+        {
+            Margin = new Thickness(18, 16),
+            Spacing = 12,
+            Children = { lblMsg, sperrBox }
+        };
+
+        var footer = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 8,
+            Margin = new Thickness(18, 6, 18, 16),
+            Children = { btnOutlookStarten, btnKill, btnSchreibschutz, btnAbbrechen }
+        };
+
+        Content = new Border
+        {
+            BorderBrush = new SolidColorBrush(Color.FromRgb(160, 40, 40)),
+            BorderThickness = new Thickness(1.5),
+            Child = new StackPanel { Children = { headerBanner, body, footer } }
+        };
+    }
+}
+
+--- FILE: src\SendenWaechter.cs ---
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using Avalonia.Threading;
+
+namespace xrechnung;
+
+public static class SendenWaechter
+{
+    private delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] private struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public POINT pt; }
+    [StructLayout(LayoutKind.Sequential)] private struct MSLLHOOKSTRUCT { public POINT pt; public uint mouseData, flags, time; public IntPtr dwExtraInfo; }
+
+    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, string lParam);
+    [DllImport("user32.dll")] private static extern sbyte GetMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+    [DllImport("user32.dll")] private static extern bool PostThreadMessage(uint idThread, uint Msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? lpModuleName);
+
+    private static bool IstOutlookMailFenster(IntPtr hWnd)
+    {
+        if (hWnd == IntPtr.Zero || !IsWindowVisible(hWnd)) return false;
+        var cls = new StringBuilder(64);
+        GetClassName(hWnd, cls, cls.Capacity);
+        if (cls.ToString() != "rctrl_renwnd32") return false;
+        var title = new StringBuilder(256);
+        GetWindowText(hWnd, title, title.Capacity);
+        string t = title.ToString();
+        return !string.IsNullOrEmpty(t) && !t.Contains("Microsoft Outlook", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool KlickAufSendenButton(POINT pt)
+    {
+        bool treffer = false;
+        EnumWindows((hWnd, _) =>
+        {
+            if (IstOutlookMailFenster(hWnd) && GetWindowRect(hWnd, out RECT r))
+            {
+                int rx = pt.X - r.Left, ry = pt.Y - r.Top;
+                if (rx >= 5 && rx <= 145 && ry >= 25 && ry <= 150) { treffer = true; return false; }
+            }
+            return true;
+        }, IntPtr.Zero);
+        return treffer;
+    }
+
+    private static bool TrageEmpfaengerInOutlookEin(string email)
+    {
+        bool gesetzt = false;
+        EnumWindows((hWnd, _) =>
+        {
+            if (IstOutlookMailFenster(hWnd))
+            {
+                int idx = 0;
+                EnumChildWindows(hWnd, (child, _) =>
+                {
+                    var cls = new StringBuilder(64);
+                    GetClassName(child, cls, cls.Capacity);
+                    if (cls.ToString() == "RichEdit20WPT" && idx++ == 0)
+                    {
+                        var cur = new StringBuilder(256);
+                        GetWindowText(child, cur, cur.Capacity);
+                        if (string.IsNullOrWhiteSpace(cur.ToString())) SendMessage(child, 0x000C, IntPtr.Zero, email);
+                        gesetzt = true; return false;
+                    }
+                    return true;
+                }, IntPtr.Zero);
+            }
+            return !gesetzt;
+        }, IntPtr.Zero);
+        return gesetzt;
+    }
+    public static void StarteEmpfaengerTimer(string empfPfad)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            int v = 0;
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            t.Tick += (_, _) =>
+            {
+                if (!File.Exists(empfPfad) || ++v > 150) { t.Stop(); return; }
+                string mail = File.ReadAllText(empfPfad, Encoding.UTF8).Trim();
+                if (!string.IsNullOrEmpty(mail) && TrageEmpfaengerInOutlookEin(mail)) { File.Delete(empfPfad); t.Stop(); }
+            };
+            t.Start();
+        });
+    }
+
+    public static bool VersucheUeberschreiben(string pendingPdf, string pendingTarget, Func<string, string> ermittleSperre, out string fehler)
+    {
+        fehler = "";
+        if (!File.Exists(pendingTarget)) return true;
+        string ziel = File.ReadAllText(pendingTarget, Encoding.UTF8).Trim();
+        if (string.IsNullOrEmpty(ziel)) return true;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(ziel)!);
+            if (File.Exists(pendingPdf)) { File.Copy(pendingPdf, ziel, overwrite: true); File.Delete(pendingPdf); }
+            File.Delete(pendingTarget);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            string locker = ermittleSperre(ziel);
+            fehler = string.IsNullOrEmpty(locker)
+                ? $"Archivdatei konnte nicht \u00FCberschrieben werden:\n{ziel}\n\nGrund: {ex.Message}"
+                : $"Archivdatei ist gesperrt durch:\n{locker}\n\nDatei: {ziel}";
+            return false;
+        }
+    }
+
+    public static void StarteUeberwachung(string pendingPdf, string pendingTarget, string sentFlag, Func<string, string> ermittleSperre, Action<bool> zeigeOverlay)
+    {
+        var hookThread = new Thread(() =>
+        {
+            uint tid = GetCurrentThreadId();
+            IntPtr hookId = IntPtr.Zero;
+            bool dialogAktiv = false;
+
+            LowLevelMouseProc hookProc = (nCode, wParam, lParam) =>
+            {
+                int msg = wParam.ToInt32();
+                if (nCode >= 0 && (msg == 0x0201 || msg == 0x0202 || msg == 0x0203) && File.Exists(pendingTarget))
+                {
+                    var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+                    if (KlickAufSendenButton(info.pt))
+                    {
+                        if (dialogAktiv || msg == 0x0202) return (IntPtr)1;
+                        if (!VersucheUeberschreiben(pendingPdf, pendingTarget, ermittleSperre, out string err))
+                        {
+                            dialogAktiv = true;
+                            string z = File.Exists(pendingTarget) ? File.ReadAllText(pendingTarget, Encoding.UTF8).Trim() : "";
+                            string locker = ermittleSperre(z);
+                            Dispatcher.UIThread.Post(() =>
+                            {
+                                zeigeOverlay(true);
+                                var fDlg = new SendenFehlerDialog("Senden abgebrochen – Archivdatei konnte nicht \u00FCberschrieben werden", err, locker);
+                                fDlg.Closed += (_, _) => { zeigeOverlay(false); dialogAktiv = false; };
+                                fDlg.Show();
+                                fDlg.Activate();
+                            });
+                            return (IntPtr)1;
+                        }
+                        PostThreadMessage(tid, 0x0012, IntPtr.Zero, IntPtr.Zero);
+                    }
+                }
+                return CallNextHookEx(hookId, nCode, wParam, lParam);
+            };
+
+            using (var p = Process.GetCurrentProcess())
+            using (var m = p.MainModule!)
+                hookId = SetWindowsHookEx(14, hookProc, GetModuleHandle(m.ModuleName), 0);
+
+            _ = Task.Run(() => { while (File.Exists(pendingTarget)) Thread.Sleep(250); PostThreadMessage(tid, 0x0012, IntPtr.Zero, IntPtr.Zero); });
+            while (GetMessage(out _, IntPtr.Zero, 0, 0) > 0) { }
+            if (hookId != IntPtr.Zero) UnhookWindowsHookEx(hookId);
+        });
+        hookThread.IsBackground = true;
+        hookThread.SetApartmentState(ApartmentState.STA);
+        hookThread.Start();
+    }
+}
+
+--- FILE: src\UeberschreibenDialog.cs ---
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+
+namespace xrechnung;
+
+public class UeberschreibenDialog : Window
+{
+    public bool SollUeberschreiben { get; private set; }
+    private readonly DispatcherTimer _lockTimer;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RM_UNIQUE_PROCESS { public int dwProcessId; public System.Runtime.InteropServices.ComTypes.FILETIME ProcessStartTime; }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct RM_PROCESS_INFO
+    {
+        public RM_UNIQUE_PROCESS Process;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string strAppName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string strServiceShortName;
+        public int ApplicationType;
+        public uint AppStatus;
+        public uint TSSessionId;
+        [MarshalAs(UnmanagedType.Bool)] public bool bRestartable;
+    }
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    private static extern int RmStartSession(out uint pSessionHandle, int dwSessionFlags, string strSessionKey);
+
+    [DllImport("rstrtmgr.dll")]
+    private static extern int RmEndSession(uint pSessionHandle);
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    private static extern int RmRegisterResources(uint pSessionHandle, uint nFiles, string[] rgsFilenames, uint nApplications, IntPtr rgApplications, uint nServices, string[]? rgsServiceNames);
+
+    [DllImport("rstrtmgr.dll")]
+    private static extern int RmGetList(uint dwSessionHandle, out uint pnProcInfoNeeded, ref uint pnProcInfo, [In, Out] RM_PROCESS_INFO[]? rgAffectedApps, ref uint lpdwRebootReasons);
+
+    private static string PruefeDateiSperre(string dateiPfad)
+    {
+        dateiPfad = (dateiPfad ?? "").Trim();
+        if (string.IsNullOrEmpty(dateiPfad) || !File.Exists(dateiPfad)) return "";
+        try
+        {
+            using var fs = new FileStream(dateiPfad, FileMode.Open, FileAccess.Read, FileShare.None);
+            return "";
+        }
+        catch
+        {
+            // Datei ist gesperrt!
+        }
+
+        if (RmStartSession(out uint handle, 0, Guid.NewGuid().ToString("N")) == 0)
+        {
+            try
+            {
+                if (RmRegisterResources(handle, 1, new[] { dateiPfad }, 0, IntPtr.Zero, 0, null) == 0)
+                {
+                    uint needed = 0, count = 0, reasons = 0;
+                    if (RmGetList(handle, out needed, ref count, null, ref reasons) == 234 && needed > 0)
+                    {
+                        var infos = new RM_PROCESS_INFO[needed];
+                        count = needed;
+                        if (RmGetList(handle, out needed, ref count, infos, ref reasons) == 0 && count > 0)
+                        {
+                            var namen = infos.Take((int)count).Select(p =>
+                            {
+                                string exe = "";
+                                try { exe = System.Diagnostics.Process.GetProcessById(p.Process.dwProcessId).ProcessName + ".exe"; } catch { }
+                                return string.IsNullOrWhiteSpace(exe) ? $"{p.strAppName} (PID {p.Process.dwProcessId})" : $"{p.strAppName} ({exe}, PID {p.Process.dwProcessId})";
+                            }).Distinct();
+                            string res = string.Join(", ", namen);
+                            if (!string.IsNullOrWhiteSpace(res)) return res;
+                        }
+                    }
+                }
+            }
+            finally { RmEndSession(handle); }
+        }
+
+        return "Anderer Prozess / Programm (Datei ist geöffnet oder schreibgeschützt)";
+    }
+
+    private static void KillHandler(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string info }) return;
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(info, @"PID\s+(\d+)"))
+        {
+            if (int.TryParse(m.Groups[1].Value, out int pid) && pid > 4 && pid != Environment.ProcessId)
+            {
+                try
+                {
+                    var p = System.Diagnostics.Process.GetProcessById(pid);
+                    if (!p.ProcessName.Equals("OUTLOOK", StringComparison.OrdinalIgnoreCase) &&
+                        !p.ProcessName.Equals("PDCWin", StringComparison.OrdinalIgnoreCase))
+                        p.Kill();
+                }
+                catch { }
+            }
+        }
+    }
+
+    public UeberschreibenDialog(string zielPfad, Func<string, string>? _ = null)
+    {
+        Title = "Rechnung bereits im Archiv vorhanden";
+        Width = 640;
+        Height = 360;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Topmost = false;
+        CanResize = false;
+        SystemDecorations = SystemDecorations.None;
+        Background = Brushes.White;
+        Opacity = 0;
+        Opened += (_, _) => Opacity = 1;
+
+        var kopf = new TextBlock
+        {
+            Text = "Rechnung bereits im Archiv vorhanden",
+            FontWeight = FontWeight.Bold,
+            FontSize = 15,
+            Foreground = Brushes.DarkRed,
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+
+        var lockText = new TextBlock
+        {
+            FontWeight = FontWeight.Bold,
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12
+        };
+
+        var lockBox = new Border
+        {
+            BorderThickness = new Thickness(1.5),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(10),
+            Margin = new Thickness(0, 8, 0, 0),
+            Child = new StackPanel { Children = { lockText, new Button { Name = "BtnKill", Content = "Sperrende Programme beenden", Padding = new Thickness(10, 5), Margin = new Thickness(0, 6, 0, 0), IsVisible = false } } }
+        };
+
+        var infoStack = new StackPanel { Spacing = 8 };
+        infoStack.Children.Add(new TextBlock
+        {
+            Text = "Die Rechnungsdatei existiert bereits im Zielordner:",
+            FontSize = 13
+        });
+        infoStack.Children.Add(new SelectableTextBlock
+        {
+            Text = zielPfad,
+            FontWeight = FontWeight.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12
+        });
+        infoStack.Children.Add(new TextBlock
+        {
+            Text = "Soll die vorhandene Datei nach dem Senden der E-Mail \u00FCberschrieben werden? (Bei 'Nein' wird der E-Mail-Versand abgebrochen.)",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 13,
+            Margin = new Thickness(0, 4, 0, 0)
+        });
+        infoStack.Children.Add(lockBox);
+
+        var karte = new Border
+        {
+            Background = Brushes.WhiteSmoke,
+            BorderBrush = Brushes.LightGray,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(12),
+            Child = infoStack
+        };
+
+        var btnJa = new Button
+        {
+            Content = "Ja, \u00FCberschreiben",
+            Padding = new Thickness(16, 8)
+        };
+        btnJa.Click += (_, _) => { SollUeberschreiben = true; Close(); };
+
+        var btnNein = new Button
+        {
+            Content = "Nein (Abbruch)",
+            Padding = new Thickness(16, 8)
+        };
+        btnNein.Click += (_, _) => { SollUeberschreiben = false; Close(); };
+
+        void AktualisiereSperrStatus()
+        {
+            string locker = PruefeDateiSperre(zielPfad);
+            if (!string.IsNullOrEmpty(locker))
+            {
+                btnJa.IsEnabled = false;
+                lockBox.Background = new SolidColorBrush(Color.FromRgb(255, 230, 230));
+                lockBox.BorderBrush = Brushes.DarkRed;
+                lockText.Foreground = Brushes.DarkRed;
+                var eintraege = locker.Split(", ", StringSplitOptions.RemoveEmptyEntries);
+                lockText.Text = "Datei ist gesperrt durch:\n" + string.Join("\n", eintraege.Select(e => $"• {e}"));
+                if (lockBox.Child is StackPanel sp && sp.Children[1] is Button btnKill)
+                {
+                    btnKill.IsVisible = true;
+                    btnKill.Tag = locker;
+                    btnKill.Click -= KillHandler;
+                    btnKill.Click += KillHandler;
+                }
+            }
+            else
+            {
+                btnJa.IsEnabled = true;
+                lockBox.Background = new SolidColorBrush(Color.FromRgb(235, 250, 235));
+                lockBox.BorderBrush = Brushes.DarkGreen;
+                lockText.Foreground = Brushes.DarkGreen;
+                if (lockBox.Child is StackPanel sp2 && sp2.Children[1] is Button bk2) bk2.IsVisible = false; lockText.Text = "Status: Archivdatei ist frei (nicht gesperrt).";
+            }
+        }
+
+        AktualisiereSperrStatus();
+        _lockTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        _lockTimer.Tick += (_, _) => AktualisiereSperrStatus();
+        _lockTimer.Start();
+        Closed += (_, _) => _lockTimer.Stop();
+
+        var footer = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 10,
+            Margin = new Thickness(0, 14, 0, 0)
+        };
+        footer.Children.Add(btnJa);
+        footer.Children.Add(btnNein);
+
+        var grid = new Grid
+        {
+            Margin = new Thickness(18),
+            RowDefinitions = new RowDefinitions("Auto,*,Auto")
+        };
+        Grid.SetRow(kopf, 0);
+        Grid.SetRow(karte, 1);
+        Grid.SetRow(footer, 2);
+
+        grid.Children.Add(kopf);
+        grid.Children.Add(karte);
+        grid.Children.Add(footer);
+
+        Content = new Border
+        {
+            BorderBrush = Brushes.Gray,
+            BorderThickness = new Thickness(1),
+            Child = grid
+        };
+    }
+}
+
+--- FILE: src\XRechnungValidatorClient.cs ---
+using System.Net.Http;
+using System.Net.Http.Headers; using System.Text.Json;
+namespace xrechnung;
+public static class XRechnungValidatorClient {
+  private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(45) };
+  public static string DefaultUrl => new UriBuilder("http", "192.168.9.112", 8080, "validate").Uri.ToString();
+  public static async Task<(bool Valid, List<string> Errors)> ValidierePdfAsync(string pdfPfad, string? url = null) {
+    using var form = new MultipartFormDataContent(); await using var fs = File.OpenRead(pdfPfad);
+    using var c = new StreamContent(fs); c.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+    form.Add(c, "file", Path.GetFileName(pdfPfad));
+    using var resp = await _http.PostAsync(string.IsNullOrWhiteSpace(url) ? DefaultUrl : url, form);
+    string json = await resp.Content.ReadAsStringAsync(); resp.EnsureSuccessStatusCode();
+    using var doc = JsonDocument.Parse(json);
+    bool ok = doc.RootElement.TryGetProperty("valid", out var v) && v.GetBoolean();
+    var errs = new List<string>();
+    if (doc.RootElement.TryGetProperty("errors", out var a) && a.ValueKind == JsonValueKind.Array)
+      foreach (var i in a.EnumerateArray()) if (i.GetString() is { Length: > 0 } m) errs.Add(m);
+    return (ok, errs); } }
+
+
+--- FILE: xrechnung.csproj ---
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <OutputPath>bin\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <PublishDir>bin\publish\</PublishDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="src\**\*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.2.3" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.2.3" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.3" />
+    <PackageReference Include="PDFsharp" Version="6.1.1" />
+    <PackageReference Include="System.Data.Odbc" Version="10.0.0" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
+  </ItemGroup>
+</Project>
