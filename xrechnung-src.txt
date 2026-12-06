@@ -1274,7 +1274,6 @@ internal class Program
                 };
             }
         }
-        dlg.Topmost = false;
         dlg.Activate();
     }
 
@@ -1524,7 +1523,7 @@ internal class Program
                 Dispatcher.UIThread.Post(() => { string ort = (ex.StackTrace ?? "").Split('\n').FirstOrDefault(l => l.Contains("xrechnung."))?.Trim() ?? ""; var errDlg = new SendenFehlerDialog("Fehler bei der Rechnungsverarbeitung", string.IsNullOrEmpty(ort) ? ex.Message : $"{ex.Message}\n\nOrt: {ort}", ""); errDlg.Closed += (_, _) => tcsErr.TrySetResult(true); ZeigeDialogVorPdc(errDlg); });
                 tcsErr.Task.GetAwaiter().GetResult();
             }
-            finally { _pdcExportAktiv = false; letzte[pfad] = DateTime.UtcNow.AddMilliseconds(-700); aktiv.TryRemove(pfad, out _); }
+            finally { _pdcExportAktiv = false; letzte[pfad] = DateTime.UtcNow; aktiv.TryRemove(pfad, out _); }
         }
 
         using var fsw = new FileSystemWatcher(tempDir, "*.pdf") { IncludeSubdirectories = false, NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime | NotifyFilters.Size };
