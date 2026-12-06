@@ -1508,8 +1508,9 @@ internal class Program
                 string versandDateiName = string.IsNullOrWhiteSpace(saubereRgNr) ? $"{basisName}{ext}" : $"{saubereRgNr}{ext}";
                 string fertigPdf = Path.Combine(versandDir, versandDateiName);
                 PdfRechnungsService.BetteXmlInPdfEin(kopie, fertigPdf, xmlBytes); try { File.Delete(kopie); } catch { }
-                var (xrOk, xrErr) = XRechnungValidatorClient.ValidierePdfAsync(fertigPdf).GetAwaiter().GetResult();
-                if (!xrOk) { var tcsXr = new TaskCompletionSource<bool>(); Dispatcher.UIThread.Post(() => { var f = new FehlerDialog("XRechnung-Validierung fehlgeschlagen", xrErr.Select(m => new FehlerEintrag("Mustang-Validator", m)).ToList()); f.Closed += (_, _) => tcsXr.TrySetResult(true); ZeigeDialogVorPdc(f); }); tcsXr.Task.GetAwaiter().GetResult(); return; }
+                var tcsXr = new TaskCompletionSource<bool>();
+                Dispatcher.UIThread.Post(() => { var vDlg = new ValidierungsDialog(fertigPdf); vDlg.Closed += (_, _) => tcsXr.TrySetResult(vDlg.IstValidiert); ZeigeDialogVorPdc(vDlg); });
+                if (!tcsXr.Task.GetAwaiter().GetResult()) return;
 
                 string betreff = Path.GetFileNameWithoutExtension(pfad);
                 string text = $"Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere {betreff} als XRechnung-PDF.\n\nMit freundlichen Gr\u00FC\u00DFen";
@@ -2246,6 +2247,143 @@ public class UeberschreibenDialog : Window
         };
     }
 }
+=== FILE: src\ValidierungsDialog.cs ===
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+
+namespace xrechnung;
+
+public class ValidierungsDialog : Window
+{
+    public bool IstValidiert { get; private set; }
+    private readonly DispatcherTimer _spinTimer;
+    private double _winkel;
+
+    public ValidierungsDialog(string pdfPfad)
+    {
+        Title = "XRechnung-Validierung";
+        Width = 620;
+        SizeToContent = SizeToContent.Height;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        CanResize = false;
+        SystemDecorations = SystemDecorations.None;
+        Background = Brushes.White;
+
+        var header = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(25, 103, 210)),
+            Padding = new Thickness(18, 12),
+            Child = new TextBlock
+            {
+                Text = "XRechnung-Validierung",
+                FontSize = 15,
+                FontWeight = FontWeight.Bold,
+                Foreground = Brushes.White
+            }
+        };
+
+        var rot = new RotateTransform(0);
+        var spinner = new Arc
+        {
+            Width = 48,
+            Height = 48,
+            StartAngle = 0,
+            SweepAngle = 270,
+            Stroke = new SolidColorBrush(Color.FromRgb(25, 103, 210)),
+            StrokeThickness = 5,
+            StrokeLineCap = PenLineCap.Round,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            RenderTransformOrigin = RelativePoint.Center,
+            RenderTransform = rot
+        };
+        var lblStatus = new TextBlock
+        {
+            Text = "XRechnung wird geprüft, bitte warten...",
+            FontSize = 13.5,
+            FontWeight = FontWeight.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Foreground = new SolidColorBrush(Color.FromRgb(45, 55, 72))
+        };
+
+        var ladeBox = new StackPanel
+        {
+            Spacing = 14,
+            Margin = new Thickness(0, 14, 0, 14),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Children = { spinner, lblStatus }
+        };
+
+        var fehlerListe = new StackPanel { Spacing = 8 };
+        var fehlerScroll = new ScrollViewer
+        {
+            IsVisible = false,
+            MaxHeight = 260,
+            Content = fehlerListe,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto
+        };
+
+        var btnKopieren = new Button { Content = "Fehler kopieren", IsVisible = false, Padding = new Thickness(14, 8) };
+        var btnAbbruch = new Button { Content = "Abbruch", IsEnabled = false, Padding = new Thickness(18, 8) };
+        btnAbbruch.Click += (_, _) => { IstValidiert = false; Close(); };
+
+        var footer = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Spacing = 10,
+            Margin = new Thickness(18, 8, 18, 16),
+            Children = { btnKopieren, btnAbbruch }
+        };
+
+        var body = new StackPanel { Margin = new Thickness(18, 14, 18, 6), Children = { ladeBox, fehlerScroll } };
+        Content = new Border
+        {
+            BorderBrush = new SolidColorBrush(Color.FromRgb(160, 175, 195)),
+            BorderThickness = new Thickness(1.5),
+            Child = new StackPanel { Children = { header, body, footer } }
+        };
+        _spinTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _spinTimer.Tick += (_, _) => { _winkel = (_winkel + 6) % 360; rot.Angle = _winkel; };
+        Closed += (_, _) => _spinTimer.Stop();
+
+        Opened += async (_, _) =>
+        {
+            _spinTimer.Start();
+            var (ok, errs) = await Task.Run(() => XRechnungValidatorClient.ValidierePdfAsync(pdfPfad));
+            _spinTimer.Stop();
+
+            if (ok) { IstValidiert = true; Close(); return; }
+
+            header.Background = new SolidColorBrush(Color.FromRgb(198, 40, 40));
+            ((TextBlock)header.Child!).Text = "XRechnung-Validierung fehlgeschlagen";
+            ladeBox.IsVisible = false;
+
+            foreach (var err in errs)
+            {
+                fehlerListe.Children.Add(new Border
+                {
+                    Background = new SolidColorBrush(Color.FromRgb(255, 240, 240)),
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(229, 115, 115)),
+                    BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10),
+                    Child = new SelectableTextBlock { Text = err, TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = new SolidColorBrush(Color.FromRgb(140, 20, 20)) }
+                });
+            }
+
+            fehlerScroll.IsVisible = true;
+            btnKopieren.IsVisible = true;
+            btnKopieren.Click += async (_, _) =>
+            {
+                if (Clipboard is not null) { await Clipboard.SetTextAsync(string.Join(Environment.NewLine + Environment.NewLine, errs)); btnKopieren.Content = "Kopiert!"; }
+            };
+            btnAbbruch.IsEnabled = true;
+            btnAbbruch.Focus();
+        };
+    }
+}
 === FILE: src\XRechnungValidatorClient.cs ===
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -2255,7 +2393,7 @@ namespace xrechnung;
 
 public static class XRechnungValidatorClient
 {
-    private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(45) };
+    private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15) };
     public static string FallbackUrl => $"http://{string.Join(".", 192, 168, 9, 112)}:8080/validate";
 
     public static string LadeValidatorUrl()
@@ -2290,18 +2428,24 @@ public static class XRechnungValidatorClient
             form.Add(c, "file", Path.GetFileName(pdfPfad));
             using var resp = await _http.PostAsync(zielUrl, form);
             string json = await resp.Content.ReadAsStringAsync();
-            resp.EnsureSuccessStatusCode();
+            if (!resp.IsSuccessStatusCode)
+                return (false, [$"Validator-Server meldet HTTP {(int)resp.StatusCode} ({resp.ReasonPhrase})\nURL: {zielUrl}"]);
             using var doc = JsonDocument.Parse(json);
             bool ok = doc.RootElement.TryGetProperty("valid", out var v) && v.GetBoolean();
             var errs = new List<string>();
             if (doc.RootElement.TryGetProperty("errors", out var a) && a.ValueKind == JsonValueKind.Array)
                 foreach (var i in a.EnumerateArray()) if (i.GetString() is { Length: > 0 } m) errs.Add(m);
+            if (!ok && errs.Count == 0) errs.Add("Die XRechnung-Validierung ist ohne spezifische Fehlermeldung fehlgeschlagen.");
             return (ok, errs);
+        }
+        catch (TaskCanceledException)
+        {
+            return (false, [$"Zeitüberschreitung (Timeout) bei der Verbindung zum XRechnung-Validator.\nURL: {zielUrl}"]);
         }
         catch (Exception ex)
         {
             string inner = ex.InnerException != null ? $" -> {ex.InnerException.Message}" : "";
-            throw new InvalidOperationException($"Validator-Fehler\nURL: {zielUrl}\nDetails: {ex.GetType().Name}: {ex.Message}{inner}", ex);
+            return (false, [$"Validator nicht erreichbar ({zielUrl}):\n{ex.Message}{inner}"]);
         }
     }
 }
