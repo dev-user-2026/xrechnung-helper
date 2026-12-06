@@ -527,7 +527,7 @@ internal static class Program
 {
     private static readonly ConcurrentDictionary<string, DateTime> letzte = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, byte> aktiv = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly string logPfad = Path.Combine(AppContext.BaseDirectory, "xrechnung.log");
+    private static readonly string logPfad = @"C:\MyProjects\Development\xrechnungen\xrechnung-helper\xrechnung.log";
     private static long _outlookBlockBisTicks;
     private static volatile bool _pdcExportAktiv;
     private static volatile string? _letztePdcPdf;
