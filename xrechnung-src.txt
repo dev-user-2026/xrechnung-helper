@@ -1,159 +1,3 @@
-=== FILE: src\FehlerDialog.cs ===
-using System.Drawing;
-using System.Windows.Forms;
-
-namespace xrechnung;
-
-public class FehlerDialog : Form
-{
-    public FehlerDialog(string titel, List<FehlerEintrag> fehler)
-    {
-        Text = titel;
-        Width = 600;
-        Height = 360;
-        StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        BackColor = Color.White;
-
-        var rahmen = new Panel { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, BackColor = Color.White };
-        var header = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = Color.FromArgb(198, 40, 40) };
-        header.Controls.Add(new Label
-        {
-            Text = titel,
-            ForeColor = Color.White,
-            Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(14, 0, 14, 0)
-        });
-
-        var box = new TextBox
-        {
-            Multiline = true,
-            ReadOnly = true,
-            ScrollBars = ScrollBars.Vertical,
-            BorderStyle = BorderStyle.None,
-            BackColor = Color.FromArgb(255, 245, 245),
-            ForeColor = Color.FromArgb(140, 20, 20),
-            Font = new Font("Segoe UI", 9.5f),
-            Dock = DockStyle.Fill,
-            Text = string.Join(Environment.NewLine + Environment.NewLine, fehler.Select(f => $"[{f.Quelle}] {f.Meldung}"))
-        };
-
-        var pnlBody = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
-        pnlBody.Controls.Add(box);
-
-        var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(245, 247, 250) };
-        var btnOk = new Button
-        {
-            Text = "OK",
-            Width = 100,
-            Height = 32,
-            Left = 480,
-            Top = 10,
-            DialogResult = DialogResult.OK
-        };
-        footer.Controls.Add(btnOk);
-
-        rahmen.Controls.Add(pnlBody);
-        rahmen.Controls.Add(footer);
-        rahmen.Controls.Add(header);
-        Controls.Add(rahmen);
-        AcceptButton = btnOk;
-        CancelButton = btnOk;
-    }
-}
-=== FILE: src\MailProxyDialog.cs ===
-using System.Diagnostics;
-using System.Drawing;
-using System.Windows.Forms;
-
-namespace xrechnung;
-
-public class MailProxyDialog : Form
-{
-    public bool WurdeGesendet { get; private set; }
-    private readonly TextBox _txtAn;
-    private readonly TextBox _txtBetreff;
-    private readonly TextBox _txtBody;
-    private readonly Label _lblWarn;
-
-    public MailProxyDialog(string empfaenger, string betreff, string body, string anhangPfad, string zielPfad, Func<string, string>? ermittleSperre = null)
-    {
-        Text = $"{betreff} - Nachricht (HTML)";
-        Width = 680;
-        Height = 470;
-        StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        ShowInTaskbar = false;
-        BackColor = Color.White;
-
-        var btnSenden = new Button
-        {
-            Text = "Senden",
-            Left = 16,
-            Top = 14,
-            Width = 86,
-            Height = 76,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            BackColor = Color.FromArgb(43, 87, 154),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat
-        };
-
-        var lblAn = new Label { Text = "An...", Left = 116, Top = 16, Width = 68, Height = 24, TextAlign = ContentAlignment.MiddleLeft };
-        _txtAn = new TextBox { Left = 188, Top = 15, Width = 464, Text = empfaenger, Font = new Font("Segoe UI", 9.5f) };
-
-        var lblBetreff = new Label { Text = "Betreff:", Left = 116, Top = 46, Width = 68, Height = 24, TextAlign = ContentAlignment.MiddleLeft };
-        _txtBetreff = new TextBox { Left = 188, Top = 45, Width = 464, Text = betreff, Font = new Font("Segoe UI", 9.5f) };
-
-        var lblAnhang = new Label { Text = "Angefügt:", Left = 116, Top = 76, Width = 68, Height = 24, TextAlign = ContentAlignment.MiddleLeft };
-        long kb = File.Exists(anhangPfad) ? Math.Max(1, (new FileInfo(anhangPfad).Length + 1023) / 1024) : 0;
-        var txtAnhang = new TextBox { Left = 188, Top = 75, Width = 464, ReadOnly = true, BackColor = Color.FromArgb(245, 247, 250), Text = $"{Path.GetFileName(anhangPfad)} ({kb} KB)" };
-
-        _txtBody = new TextBox
-        {
-            Left = 16,
-            Top = 112,
-            Width = 636,
-            Height = 250,
-            Multiline = true,
-            ScrollBars = ScrollBars.Vertical,
-            Font = new Font("Segoe UI", 10f),
-            Text = body.Replace("\n", Environment.NewLine)
-        };
-
-        _lblWarn = new Label { Left = 16, Top = 368, Width = 520, Height = 36, ForeColor = Color.FromArgb(198, 40, 40), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Visible = false };
-        var btnAbbruch = new Button { Text = "Abbrechen", Left = 552, Top = 372, Width = 100, Height = 32, DialogResult = DialogResult.Cancel };
-
-        btnSenden.Click += (_, _) =>
-        {
-            if (File.Exists(zielPfad))
-            {
-                string sperre = ermittleSperre?.Invoke(zielPfad) ?? "";
-                if (!string.IsNullOrEmpty(sperre))
-                {
-                    _lblWarn.Text = $"Zieldatei ist gesperrt ({sperre}). Bitte schließen und erneut senden.";
-                    _lblWarn.Visible = true;
-                    return;
-                }
-            }
-            string? dir = Path.GetDirectoryName(zielPfad);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.Copy(anhangPfad, zielPfad, true);
-            Program.SendeMailUeberOutlook(_txtAn.Text.Trim(), _txtBetreff.Text.Trim(), _txtBody.Text, zielPfad);
-            WurdeGesendet = true;
-            DialogResult = DialogResult.OK;
-            Close();
-        };
-
-        Controls.AddRange([btnSenden, lblAn, _txtAn, lblBetreff, _txtBetreff, lblAnhang, txtAnhang, _txtBody, _lblWarn, btnAbbruch]);
-        CancelButton = btnAbbruch;
-    }
-}
 === FILE: src\Models.cs ===
 namespace xrechnung;
 
@@ -511,6 +355,7 @@ public static partial class PdfRechnungsService {
 === FILE: src\Program.cs ===
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -518,147 +363,82 @@ using System.Windows.Forms;
 
 namespace xrechnung;
 
-internal sealed class Win32Owner(IntPtr handle) : IWin32Window
-{
-    public IntPtr Handle { get; } = handle;
-}
-
 internal static class Program
 {
-    private static readonly ConcurrentDictionary<string, DateTime> letzte = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, byte> aktiv = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly string logPfad = @"C:\MyProjects\Development\xrechnungen\xrechnung-helper\xrechnung.log";
-    private static long _outlookBlockBisTicks;
-    private static volatile bool _pdcExportAktiv;
-    private static volatile string? _letztePdcPdf;
-    private static long _letzterFswTriggerTicks;
+    private static readonly ConcurrentDictionary<string, byte> _aktiv = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, DateTime> _erledigt = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly string _logPfad = ErmittleLogPfad();
+    private static SynchronizationContext? _uiCtx;
+    private static string _connStr = "DSN=remote_ads;";
     private static string _pdfAusgabeOrdner = "";
-    private static Control? _uiInvoker;
+    private static long _outlookBlockBisTicks;
+
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point pt);
+    [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
     [STAThread]
     public static void Main(string[] args)
     {
+        Log("=== xrechnung v0.2.0.0 gestartet ===");
         using var mutex = new Mutex(true, @"Global\XRechnungHintergrundWaechter_SingleInstance", out bool isNew);
-        if (!isNew) return;
+        if (!isNew) { Log("Bereits aktiv -> Beende."); return; }
+
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        var ctx = new ApplicationContext();
-        var dummy = new Control();
-        dummy.CreateControl();
-        _uiInvoker = dummy;
-        StarteHintergrundUeberwachung();
-        Application.Run(ctx);
-    }
-    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-    private delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
-    public static volatile bool OutlookHintergrundStartAktiv = false;
-    private static string _connStr = "DSN=remote_ads;";
-    private static bool IstOutlookBlockAktiv() => _pdcExportAktiv || DateTime.UtcNow.Ticks < Interlocked.Read(ref _outlookBlockBisTicks);
-    private static void StarteHintergrundUeberwachung()
-    {
-        Task.Run(StarteTempWatcher);
-        Task.Run(StartePdcMailButtonHook);
-        Task.Run(StarteOutlookWaechter);
+        var syncCtx = new WindowsFormsSynchronizationContext();
+        SynchronizationContext.SetSynchronizationContext(syncCtx);
+        _uiCtx = syncCtx;
+
+        LadeEinstellungen();
+        Task.Run(UeberwacheTempOrdner);
+        Task.Run(UeberwachePdcKlicks);
+        Task.Run(BlockiereUngewolltesOutlook);
+
+        Application.Run();
     }
 
-    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
-    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
-    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
-    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmodWinEventProc, WinEventDelegate lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
-    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
-
-    private static IntPtr FindePdcHauptfenster()
+    private static string ErmittleLogPfad()
     {
-        var pdcPids = Process.GetProcesses()
-            .Where(p => p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase))
-            .Select(p => (uint)p.Id)
-            .ToHashSet();
-        if (pdcPids.Count == 0) return IntPtr.Zero;
-
-        IntPtr hauptHwnd = IntPtr.Zero;
-        EnumWindows((hWnd, _) =>
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d?.Parent != null)
         {
-            if (!IsWindowVisible(hWnd)) return true;
-            GetWindowThreadProcessId(hWnd, out uint pid);
-            if (pdcPids.Contains(pid) && GetWindow(hWnd, 4) == IntPtr.Zero)
-            {
-                var sb = new StringBuilder(256);
-                GetWindowText(hWnd, sb, sb.Capacity);
-                string titel = sb.ToString();
-                if (!string.IsNullOrWhiteSpace(titel) &&
-                    !titel.Contains("Vorschau", StringComparison.OrdinalIgnoreCase) &&
-                    !titel.Contains("Preview", StringComparison.OrdinalIgnoreCase))
-                {
-                    hauptHwnd = hWnd;
-                    return false;
-                }
-            }
-            return true;
-        }, IntPtr.Zero);
-        return hauptHwnd != IntPtr.Zero ? hauptHwnd : FindeSichtbaresPdcFenster();
+            string helper = Path.Combine(d.Parent.FullName, $"{d.Name}-helper");
+            if (Directory.Exists(helper)) return Path.Combine(helper, "xrechnung.log");
+            d = d.Parent;
+        }
+        return Path.Combine(AppContext.BaseDirectory, "xrechnung.log");
     }
 
-    public static async Task<bool> StarteOutlookHinterPdcAsync()
+    public static void Log(string msg)
     {
-        if (IstOutlookAktiv()) return true;
-        OutlookHintergrundStartAktiv = true;
-        IntPtr callerHwnd = GetForegroundWindow();
+        try { File.AppendAllText(_logPfad, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {msg}{Environment.NewLine}"); } catch { }
+    }
+
+    private static void LadeEinstellungen()
+    {
         try
         {
-            for (int w = 0; w < 20 && Process.GetProcessesByName("OUTLOOK").Length > 0; w++) await Task.Delay(100);
-            using var p = Process.Start(new ProcessStartInfo("outlook.exe") { UseShellExecute = true });
-            try { p?.WaitForInputIdle(5000); } catch { }
-            for (int i = 0; i < 100; i++)
-            {
-                await Task.Delay(100);
-                IntPtr h = FindeOutlookHauptfenster();
-                if (h != IntPtr.Zero)
-                {
-                    SetWindowPos(h, (IntPtr)(-2), 0, 0, 0, 0, 0x0013);
-                    ShowWindow(h, 0);
-                    dynamic? exp = null;
-                    try
-                    {
-                        Type? t = Type.GetTypeFromProgID("Outlook.Application");
-                        if (t != null) { dynamic? app = Activator.CreateInstance(t); if (app is not null) { exp = app.ActiveExplorer(); if (exp is null) { var ns = app.GetNamespace("MAPI"); var folder = ns is not null ? ns.GetDefaultFolder(6) : null; exp = folder is not null ? folder.GetExplorer(false) : null; } } }
-                    }
-                    catch { }
-                    if (exp == null && i < 30) continue;
-
-                    await Task.Delay(500);
-                    OutlookHintergrundStartAktiv = false;
-                    await Task.Delay(30);
-                    if (!IsWindowVisible(h) && exp is not null) { try { dynamic dExp = exp; dExp.Display(); } catch { } }
-                    h = FindeOutlookHauptfenster();
-                    IntPtr pdcMain = FindePdcHauptfenster();
-                    ShowWindow(h, 4);
-                    SetWindowPos(h, pdcMain != IntPtr.Zero ? pdcMain : (IntPtr)1, 0, 0, 0, 0, 0x0013);
-                    SetForegroundWindow(h);
-                    SetWindowPos(h, pdcMain != IntPtr.Zero ? pdcMain : (IntPtr)1, 0, 0, 0, 0, 0x0013);
-                    var fw = new FLASHWINFO { cbSize = (uint)Marshal.SizeOf<FLASHWINFO>(), hwnd = h, dwFlags = 0 };
-                    FlashWindowEx(ref fw);
-                    if (callerHwnd != IntPtr.Zero) SetForegroundWindow(callerHwnd);
-                    return true;
-                }
-            }
-            return IstOutlookAktiv();
+            string cfg = Path.Combine(AppContext.BaseDirectory, "settings.json");
+            if (!File.Exists(cfg)) return;
+            using var doc = JsonDocument.Parse(File.ReadAllText(cfg));
+            if (doc.RootElement.TryGetProperty("OdbcConnectionString", out var c) && !string.IsNullOrWhiteSpace(c.GetString())) _connStr = c.GetString()!;
+            if (doc.RootElement.TryGetProperty("PdfAusgabeOrdner", out var o) && !string.IsNullOrWhiteSpace(o.GetString())) _pdfAusgabeOrdner = o.GetString()!;
+            Log($"Settings geladen (AusgabeOrdner='{_pdfAusgabeOrdner}').");
         }
-        finally
-        {
-            OutlookHintergrundStartAktiv = false;
-            _pdcExportAktiv = false;
-            Interlocked.Exchange(ref _outlookBlockBisTicks, 0);
-        }
+        catch (Exception ex) { Log($"Settings Fehler: {ex.Message}"); }
     }
-
-[StructLayout(LayoutKind.Sequential)] private struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout; }
-    [DllImport("user32.dll")] private static extern bool FlashWindowEx(ref FLASHWINFO pwfi);
-
-    private static void StarteTempWatcher()
+    private static void UeberwacheTempOrdner()
     {
         string tempDir = Path.GetTempPath();
         using var fsw = new FileSystemWatcher(tempDir, "*.pdf")
@@ -667,140 +447,144 @@ internal static class Program
             NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime | NotifyFilters.Size,
             EnableRaisingEvents = true
         };
-        void OnEvent(object _, FileSystemEventArgs e)
+        void Handle(object _, FileSystemEventArgs e)
         {
-            if (string.IsNullOrWhiteSpace(e.FullPath) || !e.FullPath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return;
-            if (e.FullPath.Contains(@"\xr_versand\", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(e.FullPath).StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase)) return;
-            if (letzte.TryGetValue(e.FullPath, out var t) && (DateTime.UtcNow - t).TotalSeconds < 2) return;
-            _ = Task.Run(() => VerarbeiteDatei(e.FullPath));
+            string p = e.FullPath;
+            if (string.IsNullOrWhiteSpace(p) || !p.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return;
+            string name = Path.GetFileName(p);
+            if (p.Contains(@"\xr_versand\", StringComparison.OrdinalIgnoreCase) || name.StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase)) return;
+            if (_erledigt.TryGetValue(p, out var t) && (DateTime.UtcNow - t).TotalSeconds < 2) return;
+            Task.Run(() => VerarbeitePdf(p));
         }
-        fsw.Created += OnEvent;
-        fsw.Changed += OnEvent;
+        fsw.Created += Handle;
+        fsw.Changed += Handle;
+        fsw.Renamed += (s, e) => Handle(s, e);
+        Log($"Temp-Watcher aktiv: {tempDir}");
         Thread.Sleep(Timeout.Infinite);
     }
 
-    private static void VerarbeiteDatei(string pfad)
+    private static void VerarbeitePdf(string pfad)
     {
-        if (!aktiv.TryAdd(pfad, 0)) return;
+        if (!_aktiv.TryAdd(pfad, 0)) return;
         string? kopie = null;
         string? fertigPdf = null;
+        bool verarbeitet = false;
         try
         {
-            for (int i = 0; i < 30; i++)
+            bool bereit = false;
+            for (int i = 0; i < 60; i++)
             {
-                try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); if (fs.Length > 512) break; } catch { }
+                try
+                {
+                    using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    if (fs.Length > 1024) { bereit = true; break; }
+                }
+                catch { }
                 Thread.Sleep(100);
             }
-            if (!File.Exists(pfad)) return;
+            if (!bereit || !File.Exists(pfad)) return;
 
             string tempDir = Path.GetTempPath();
-            kopie = Path.Combine(tempDir, "xr_work_" + Guid.NewGuid().ToString("N") + ".pdf");
+            kopie = Path.Combine(tempDir, $"xr_work_{Guid.NewGuid():N}.pdf");
             File.Copy(pfad, kopie, true);
 
             var pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie);
             if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) return;
 
-            letzte[pfad] = DateTime.UtcNow;
-            _letztePdcPdf = pfad;
-            Interlocked.Exchange(ref _letzterFswTriggerTicks, DateTime.UtcNow.Ticks);
-            _pdcExportAktiv = true;
+            verarbeitet = true;
             Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
+            Log($"Verarbeite Rechnung '{pdfDaten.RechnungsNummer}' aus '{Path.GetFileName(pfad)}'.");
 
             var repo = new PdC54AdsRepository(_connStr);
             var dbR = repo.LadeRechnung(pdfDaten.RechnungsNummer);
             var fehler = new List<FehlerEintrag>();
             if (dbR == null)
-            {
                 fehler.Add(new FehlerEintrag("Datenbank", $"Rechnung '{pdfDaten.RechnungsNummer}' wurde nicht in PdC gefunden."));
-            }
             else
-            {
-                foreach (var msg in PdfRechnungsService.ValidierePdfGegenDb(pdfDaten, dbR))
-                    fehler.Add(new FehlerEintrag("Abgleich", msg));
-            }
+                foreach (var m in PdfRechnungsService.ValidierePdfGegenDb(pdfDaten, dbR))
+                    fehler.Add(new FehlerEintrag("Abgleich", m));
 
             if (fehler.Count > 0 || dbR == null)
             {
-                _pdcExportAktiv = false;
-                _uiInvoker?.Invoke(() =>
-                {
-                    IntPtr h = FindeSichtbaresPdcFenster();
-                    using var f = new FehlerDialog("Fehler beim Erzeugen der XRechnung", fehler);
-                    if (h != IntPtr.Zero) f.ShowDialog(new Win32Owner(h)); else f.ShowDialog();
-                });
+                Log($"Validierungsfehler ({fehler.Count}) -> Zeige FehlerDialog.");
+                AufUiThread(() => { using var f = new FehlerDialog("Fehler beim Erzeugen der XRechnung", fehler); ZeigeUeberPdc(f); });
                 return;
             }
 
             string saubereRgNr = string.Concat(dbR.RechnungsNummer.Split(Path.GetInvalidFileNameChars())).Trim();
-            string basisName = Path.GetFileNameWithoutExtension(pfad);
-            string ext = Path.GetExtension(pfad);
-            string zielOrdner = !string.IsNullOrWhiteSpace(_pdfAusgabeOrdner) ? _pdfAusgabeOrdner : Path.GetDirectoryName(pfad) ?? tempDir;
-            string zielDatei = Path.Combine(zielOrdner, string.IsNullOrWhiteSpace(saubereRgNr) ? $"{basisName}{ext}" : $"{saubereRgNr}{ext}");
+            string zielName = string.IsNullOrWhiteSpace(saubereRgNr) ? Path.GetFileName(pfad) : $"{saubereRgNr}.pdf";
+            string zielOrdner = !string.IsNullOrWhiteSpace(_pdfAusgabeOrdner) ? _pdfAusgabeOrdner : (Path.GetDirectoryName(pfad) ?? tempDir);
+            string zielDatei = Path.Combine(zielOrdner, zielName);
 
             byte[] xmlBytes = PdfRechnungsService.ErzeugeXRechnungBytes(dbR, pdfDaten);
             string versandDir = Path.Combine(tempDir, "xr_versand");
             Directory.CreateDirectory(versandDir);
-            string versandDateiName = string.IsNullOrWhiteSpace(saubereRgNr) ? $"{basisName}{ext}" : $"{saubereRgNr}{ext}";
-            fertigPdf = Path.Combine(versandDir, versandDateiName);
+            fertigPdf = Path.Combine(versandDir, zielName);
             PdfRechnungsService.BetteXmlInPdfEin(kopie, fertigPdf, xmlBytes);
 
             string betreff = Path.GetFileNameWithoutExtension(pfad);
             string text = $"Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere {betreff} als XRechnung-PDF.\n\nMit freundlichen Gr\u00FC\u00DFen";
-            _pdcExportAktiv = false;
 
-            _uiInvoker?.Invoke(() =>
+            AufUiThread(() =>
             {
-                IntPtr pdcHwnd = FindeSichtbaresPdcFenster();
-                IWin32Window? owner = pdcHwnd != IntPtr.Zero ? new Win32Owner(pdcHwnd) : null;
-
                 if (File.Exists(zielDatei))
                 {
-                    using var u = new UeberschreibenDialog(zielDatei, ErmittleSperrendenProzess);
-                    if ((owner != null ? u.ShowDialog(owner) : u.ShowDialog()) != DialogResult.OK || !u.SollUeberschreiben)
-                        return;
+                    using var u = new UeberschreibenDialog(zielDatei, ErmittleSperre);
+                    if (ZeigeUeberPdc(u) != DialogResult.OK || !u.SollUeberschreiben) { Log("Abbruch bei Ueberschreiben."); return; }
                 }
-
                 using (var v = new ValidierungsDialog(fertigPdf))
                 {
-                    if ((owner != null ? v.ShowDialog(owner) : v.ShowDialog()) != DialogResult.OK || !v.IstValidiert)
-                        return;
+                    if (ZeigeUeberPdc(v) != DialogResult.OK || !v.IstValidiert) { Log("Abbruch bei Validierung."); return; }
                 }
-
-                using var m = new MailProxyDialog(dbR.KundenEmail.Trim(), betreff, text, fertigPdf, zielDatei, ErmittleSperrendenProzess);
-                if (owner != null) m.ShowDialog(owner); else m.ShowDialog();
+                using var m = new MailProxyDialog(dbR.KundenEmail.Trim(), betreff, text, fertigPdf, zielDatei, ErmittleSperre);
+                ZeigeUeberPdc(m);
+                Log(m.WurdeGesendet ? "E-Mail gesendet." : "Abbruch im Mail-Dialog.");
             });
         }
-        catch (Exception ex) { Log($"VerarbeiteDatei Fehler: {ex.Message}"); }
+        catch (Exception ex) { Log($"Fehler: {ex}"); }
         finally
         {
-            _pdcExportAktiv = false;
             if (!string.IsNullOrEmpty(kopie)) try { File.Delete(kopie); } catch { }
             if (!string.IsNullOrEmpty(fertigPdf)) try { File.Delete(fertigPdf); } catch { }
-            try { File.Delete(pfad); } catch { }
-            _letztePdcPdf = null;
-            letzte[pfad] = DateTime.UtcNow;
-            aktiv.TryRemove(pfad, out _);
+            if (verarbeitet) { try { File.Delete(pfad); } catch { } _erledigt[pfad] = DateTime.UtcNow; }
+            _aktiv.TryRemove(pfad, out _);
         }
     }
-    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
-    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
-    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
-    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(System.Drawing.Point pt);
-    [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
-    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
-
-    private static void StartePdcMailButtonHook()
+    private static void AufUiThread(Action action)
     {
-        bool warGedrueckt = false;
+        if (_uiCtx == null) { action(); return; }
+        using var done = new ManualResetEventSlim(false);
+        _uiCtx.Post(_ => { try { action(); } finally { done.Set(); } }, null);
+        done.Wait();
+    }
+
+    private static DialogResult ZeigeUeberPdc(Form dlg)
+    {
+        IntPtr pdcHwnd = FindePdcFenster();
+        var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
+        int cx = wa.Left + wa.Width / 2, cy = wa.Top + wa.Height / 2;
+        if (pdcHwnd != IntPtr.Zero && GetWindowRect(pdcHwnd, out RECT r) && (r.Right - r.Left) > 200)
+        { cx = (r.Left + r.Right) / 2; cy = (r.Top + r.Bottom) / 2; }
+        var pos = new Point(Math.Max(20, cx - dlg.Width / 2), Math.Max(20, cy - dlg.Height / 2));
+
+        dlg.StartPosition = FormStartPosition.Manual;
+        dlg.Load += (_, _) => dlg.Location = pos;
+        dlg.Shown += (_, _) => { dlg.Location = pos; SetForegroundWindow(dlg.Handle); dlg.Activate(); };
+        var res = dlg.ShowDialog();
+        if (pdcHwnd != IntPtr.Zero) SetForegroundWindow(pdcHwnd);
+        return res;
+    }
+
+    private static void UeberwachePdcKlicks()
+    {
+        bool warUnten = false;
         while (true)
         {
             Thread.Sleep(25);
-            bool gedrueckt = (GetAsyncKeyState(0x01) & 0x8000) != 0;
-            if (gedrueckt && !warGedrueckt)
+            bool unten = (GetAsyncKeyState(0x01) & 0x8000) != 0;
+            if (unten && !warUnten)
             {
-                var pt = Cursor.Position;
-                IntPtr h = WindowFromPoint(pt);
+                IntPtr h = WindowFromPoint(Cursor.Position);
                 if (h != IntPtr.Zero)
                 {
                     GetWindowThreadProcessId(h, out uint pid);
@@ -808,61 +592,40 @@ internal static class Program
                     {
                         using var p = Process.GetProcessById((int)pid);
                         if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase))
-                        {
                             Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
-                            long klickTicks = DateTime.UtcNow.Ticks;
-                            _ = Task.Run(async () =>
-                            {
-                                await Task.Delay(500);
-                                string? pdf = _letztePdcPdf;
-                                if (Interlocked.Read(ref _letzterFswTriggerTicks) < klickTicks && !string.IsNullOrEmpty(pdf) && File.Exists(pdf))
-                                    VerarbeiteDatei(pdf);
-                            });
-                        }
                     }
                     catch { }
                 }
             }
-            warGedrueckt = gedrueckt;
+            warUnten = unten;
         }
     }
 
-    private static void StarteOutlookWaechter()
+    private static void BlockiereUngewolltesOutlook()
     {
         while (true)
         {
             Thread.Sleep(150);
-            if (!IstOutlookBlockAktiv()) continue;
+            if (DateTime.UtcNow.Ticks >= Interlocked.Read(ref _outlookBlockBisTicks)) continue;
             EnumWindows((hWnd, _) =>
             {
                 if (!IsWindowVisible(hWnd)) return true;
-                var sb = new StringBuilder(64);
-                GetClassName(hWnd, sb, sb.Capacity);
-                if (sb.ToString().Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase))
-                {
-                    GetWindowThreadProcessId(hWnd, out uint pid);
-                    try
-                    {
-                        using var p = Process.GetProcessById((int)pid);
-                        if (p.ProcessName.Equals("OUTLOOK", StringComparison.OrdinalIgnoreCase))
-                        {
-                            var tSb = new StringBuilder(256);
-                            GetWindowText(hWnd, tSb, tSb.Capacity);
-                            string t = tSb.ToString();
-                            if (t.Contains("Nachricht", StringComparison.OrdinalIgnoreCase) || t.Contains("Message", StringComparison.OrdinalIgnoreCase) || t.Contains("Unbenannt", StringComparison.OrdinalIgnoreCase))
-                                PostMessage(hWnd, 0x0010, IntPtr.Zero, IntPtr.Zero);
-                        }
-                    }
-                    catch { }
-                }
+                var cls = new StringBuilder(64);
+                GetClassName(hWnd, cls, cls.Capacity);
+                if (!cls.ToString().Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase)) return true;
+                var tit = new StringBuilder(256);
+                GetWindowText(hWnd, tit, tit.Capacity);
+                string t = tit.ToString();
+                if (t.Contains("Nachricht", StringComparison.OrdinalIgnoreCase) || t.Contains("Message", StringComparison.OrdinalIgnoreCase) || t.Contains("Unbenannt", StringComparison.OrdinalIgnoreCase))
+                    PostMessage(hWnd, 0x0010, IntPtr.Zero, IntPtr.Zero);
                 return true;
             }, IntPtr.Zero);
         }
     }
+
     public static void SendeMailUeberOutlook(string an, string betreff, string body, string anhangPfad)
     {
         Interlocked.Exchange(ref _outlookBlockBisTicks, 0);
-        _pdcExportAktiv = false;
         Type? t = Type.GetTypeFromProgID("Outlook.Application");
         if (t == null) throw new InvalidOperationException("Microsoft Outlook ist nicht installiert.");
         dynamic app = Activator.CreateInstance(t)!;
@@ -875,82 +638,51 @@ internal static class Program
         mail.Send();
     }
 
-    private static IntPtr FindeSichtbaresPdcFenster()
+    private static IntPtr FindePdcFenster()
     {
-        var pdcPids = Process.GetProcesses()
-            .Where(p => p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase))
-            .Select(p => (uint)p.Id).ToHashSet();
-        if (pdcPids.Count == 0) return IntPtr.Zero;
-
-        IntPtr vorschauHwnd = IntPtr.Zero;
-        IntPtr fallbackHwnd = IntPtr.Zero;
+        var pids = Process.GetProcesses().Where(p => p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase)).Select(p => (uint)p.Id).ToHashSet();
+        if (pids.Count == 0) return IntPtr.Zero;
+        IntPtr vorschau = IntPtr.Zero, fallback = IntPtr.Zero;
         EnumWindows((hWnd, _) =>
         {
             if (!IsWindowVisible(hWnd) || GetWindow(hWnd, 4) != IntPtr.Zero) return true;
             GetWindowThreadProcessId(hWnd, out uint pid);
-            if (pdcPids.Contains(pid) && GetWindowRect(hWnd, out RECT r) && (r.Right - r.Left) >= 500 && (r.Bottom - r.Top) >= 350)
+            if (pids.Contains(pid) && GetWindowRect(hWnd, out RECT r) && (r.Right - r.Left) >= 500 && (r.Bottom - r.Top) >= 350)
             {
                 var sb = new StringBuilder(256);
                 GetWindowText(hWnd, sb, sb.Capacity);
-                string titel = sb.ToString();
-                if (!string.IsNullOrWhiteSpace(titel))
+                string tit = sb.ToString();
+                if (!string.IsNullOrWhiteSpace(tit))
                 {
-                    if (titel.Contains("Vorschau", StringComparison.OrdinalIgnoreCase) || titel.Contains("Preview", StringComparison.OrdinalIgnoreCase))
-                    { vorschauHwnd = hWnd; return false; }
-                    if (fallbackHwnd == IntPtr.Zero) fallbackHwnd = hWnd;
+                    if (tit.Contains("Vorschau", StringComparison.OrdinalIgnoreCase) || tit.Contains("Preview", StringComparison.OrdinalIgnoreCase)) { vorschau = hWnd; return false; }
+                    if (fallback == IntPtr.Zero) fallback = hWnd;
                 }
             }
             return true;
         }, IntPtr.Zero);
-        return vorschauHwnd != IntPtr.Zero ? vorschauHwnd : fallbackHwnd;
+        return vorschau != IntPtr.Zero ? vorschau : fallback;
     }
 
-    private static IntPtr FindeOutlookHauptfenster()
-    {
-        var pids = Process.GetProcessesByName("OUTLOOK").Select(p => (uint)p.Id).ToHashSet();
-        if (pids.Count == 0) return IntPtr.Zero;
-        IntPtr found = IntPtr.Zero;
-        EnumWindows((hWnd, _) =>
-        {
-            GetWindowThreadProcessId(hWnd, out uint pid);
-            if (!pids.Contains(pid)) return true;
-            var sb = new StringBuilder(64);
-            GetClassName(hWnd, sb, sb.Capacity);
-            if (sb.ToString().Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase)) { found = hWnd; return false; }
-            return true;
-        }, IntPtr.Zero);
-        return found;
-    }
-
-    private static bool IstOutlookAktiv() => Process.GetProcessesByName("OUTLOOK").Length > 0;
-
-    private static string ErmittleSperrendenProzess(string pfad)
+    private static string ErmittleSperre(string pfad)
     {
         try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return ""; }
         catch { return "Datei in anderem Programm geöffnet"; }
     }
-
-    private static void Log(string msg)
-    {
-        try { File.AppendAllText(logPfad, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {msg}{Environment.NewLine}"); } catch { }
-    }
 }
-=== FILE: src\SendenFehlerDialog.cs ===
+=== FILE: src\WorkflowDialogs.cs ===
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace xrechnung;
 
-public class SendenFehlerDialog : Form
+public class FehlerDialog : Form
 {
-    public bool ErneutVersuchen { get; private set; }
-
-    public SendenFehlerDialog(string meldung)
+    public FehlerDialog(string titel, List<FehlerEintrag> fehler)
     {
-        Text = "Fehler beim E-Mail-Versand";
-        Width = 540;
-        Height = 260;
-        StartPosition = FormStartPosition.CenterParent;
+        Text = titel;
+        Width = 600;
+        Height = 360;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         BackColor = Color.White;
@@ -959,7 +691,7 @@ public class SendenFehlerDialog : Form
         var header = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = Color.FromArgb(198, 40, 40) };
         header.Controls.Add(new Label
         {
-            Text = "E-Mail-Versand fehlgeschlagen",
+            Text = titel,
             ForeColor = Color.White,
             Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
             Dock = DockStyle.Fill,
@@ -967,29 +699,32 @@ public class SendenFehlerDialog : Form
             Padding = new Padding(14, 0, 14, 0)
         });
 
-        var lbl = new Label { Left = 18, Top = 60, Width = 500, Height = 120, Font = new Font("Segoe UI", 9.5f), Text = meldung };
-        var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(245, 247, 250) };
-        var btnRetry = new Button { Text = "Erneut versuchen", Width = 140, Height = 32, Left = 266, Top = 10 };
-        var btnAbbruch = new Button { Text = "Abbrechen", Width = 104, Height = 32, Left = 416, Top = 10, DialogResult = DialogResult.Cancel };
+        var box = new TextBox
+        {
+            Multiline = true,
+            ReadOnly = true,
+            ScrollBars = ScrollBars.Vertical,
+            BorderStyle = BorderStyle.None,
+            BackColor = Color.FromArgb(255, 245, 245),
+            ForeColor = Color.FromArgb(140, 20, 20),
+            Font = new Font("Segoe UI", 9.5f),
+            Dock = DockStyle.Fill,
+            Text = string.Join(Environment.NewLine + Environment.NewLine, fehler.Select(f => $"[{f.Quelle}] {f.Meldung}"))
+        };
 
-        btnRetry.Click += (_, _) => { ErneutVersuchen = true; DialogResult = DialogResult.Retry; Close(); };
-        footer.Controls.AddRange([btnRetry, btnAbbruch]);
-        rahmen.Controls.AddRange([lbl, footer, header]);
+        var pnlBody = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
+        pnlBody.Controls.Add(box);
+
+        var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(245, 247, 250) };
+        var btnOk = new Button { Text = "OK", Width = 100, Height = 32, Left = 480, Top = 10, DialogResult = DialogResult.OK };
+        footer.Controls.Add(btnOk);
+
+        rahmen.Controls.AddRange([pnlBody, footer, header]);
         Controls.Add(rahmen);
+        AcceptButton = btnOk;
+        CancelButton = btnOk;
     }
 }
-=== FILE: src\SendenWaechter.cs ===
-namespace xrechnung;
-
-public static class SendenWaechter
-{
-    public static void UeberwacheVersand(string betreff) { }
-}
-=== FILE: src\UeberschreibenDialog.cs ===
-using System.Drawing;
-using System.Windows.Forms;
-
-namespace xrechnung;
 
 public class UeberschreibenDialog : Form
 {
@@ -1000,7 +735,6 @@ public class UeberschreibenDialog : Form
         Text = "Datei existiert bereits";
         Width = 520;
         Height = 250;
-        StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         BackColor = Color.White;
@@ -1056,24 +790,13 @@ public class UeberschreibenDialog : Form
             Close();
         };
 
-        footer.Controls.Add(btnJa);
-        footer.Controls.Add(btnNein);
-        rahmen.Controls.Add(lblInfo);
-        rahmen.Controls.Add(lblWarn);
-        rahmen.Controls.Add(footer);
-        rahmen.Controls.Add(header);
+        footer.Controls.AddRange([btnJa, btnNein]);
+        rahmen.Controls.AddRange([lblInfo, lblWarn, footer, header]);
         Controls.Add(rahmen);
         AcceptButton = btnJa;
         CancelButton = btnNein;
     }
 }
-=== FILE: src\ValidierungsDialog.cs ===
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Windows.Forms;
-
-namespace xrechnung;
-
 public class ValidierungsDialog : Form
 {
     public bool IstValidiert { get; private set; }
@@ -1085,7 +808,6 @@ public class ValidierungsDialog : Form
         Text = "XRechnung-Validierung";
         Width = 540;
         Height = 320;
-        StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         BackColor = Color.White;
@@ -1112,17 +834,7 @@ public class ValidierungsDialog : Form
             e.Graphics.DrawArc(pen, 6, 6, 42, 42, _winkel, 270);
         };
 
-        var lblStatus = new Label
-        {
-            Left = 20,
-            Top = 148,
-            Width = 498,
-            Height = 28,
-            TextAlign = ContentAlignment.MiddleCenter,
-            Font = new Font("Segoe UI", 10f),
-            Text = "XRechnung wird geprüft..."
-        };
-
+        var lblStatus = new Label { Left = 20, Top = 148, Width = 498, Height = 28, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 10f), Text = "XRechnung wird geprüft..." };
         var txtFehler = new TextBox
         {
             Left = 18,
@@ -1143,11 +855,7 @@ public class ValidierungsDialog : Form
         var btnAbbruch = new Button { Text = "Abbruch", Width = 104, Height = 32, Left = 416, Top = 10, Enabled = false, DialogResult = DialogResult.Cancel };
         footer.Controls.Add(btnAbbruch);
 
-        rahmen.Controls.Add(spinner);
-        rahmen.Controls.Add(lblStatus);
-        rahmen.Controls.Add(txtFehler);
-        rahmen.Controls.Add(footer);
-        rahmen.Controls.Add(header);
+        rahmen.Controls.AddRange([spinner, lblStatus, txtFehler, footer, header]);
         Controls.Add(rahmen);
         CancelButton = btnAbbruch;
 
@@ -1158,17 +866,13 @@ public class ValidierungsDialog : Form
         Shown += async (_, _) =>
         {
             _spinTimer.Start();
-            var valTask = XRechnungValidatorClient.ValidierePdfAsync(pdfPfad); await Task.WhenAll(valTask, Task.Delay(600)); var (ok, errs) = await valTask;
+            var valTask = XRechnungValidatorClient.ValidierePdfAsync(pdfPfad);
+            await Task.WhenAll(valTask, Task.Delay(500));
+            var (ok, errs) = await valTask;
             _spinTimer.Stop();
             if (IsDisposed) return;
 
-            if (ok)
-            {
-                IstValidiert = true;
-                DialogResult = DialogResult.OK;
-                Close();
-                return;
-            }
+            if (ok) { IstValidiert = true; DialogResult = DialogResult.OK; Close(); return; }
 
             header.BackColor = Color.FromArgb(198, 40, 40);
             lblHeader.Text = "XRechnung-Validierung fehlgeschlagen";
@@ -1179,6 +883,59 @@ public class ValidierungsDialog : Form
             btnAbbruch.Enabled = true;
             btnAbbruch.Focus();
         };
+    }
+}
+
+public class MailProxyDialog : Form
+{
+    public bool WurdeGesendet { get; private set; }
+    private readonly TextBox _txtAn;
+    private readonly TextBox _txtBetreff;
+    private readonly TextBox _txtBody;
+    private readonly Label _lblWarn;
+
+    public MailProxyDialog(string empfaenger, string betreff, string body, string anhangPfad, string zielPfad, Func<string, string>? ermittleSperre = null)
+    {
+        Text = $"{betreff} - Nachricht (HTML)";
+        Width = 680;
+        Height = 470;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        ShowInTaskbar = false;
+        BackColor = Color.White;
+
+        var btnSenden = new Button { Text = "Senden", Left = 16, Top = 14, Width = 86, Height = 76, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), BackColor = Color.FromArgb(43, 87, 154), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+        var lblAn = new Label { Text = "An...", Left = 116, Top = 16, Width = 68, Height = 24, TextAlign = ContentAlignment.MiddleLeft };
+        _txtAn = new TextBox { Left = 188, Top = 15, Width = 464, Text = empfaenger, Font = new Font("Segoe UI", 9.5f) };
+        var lblBetreff = new Label { Text = "Betreff:", Left = 116, Top = 46, Width = 68, Height = 24, TextAlign = ContentAlignment.MiddleLeft };
+        _txtBetreff = new TextBox { Left = 188, Top = 45, Width = 464, Text = betreff, Font = new Font("Segoe UI", 9.5f) };
+        var lblAnhang = new Label { Text = "Angefügt:", Left = 116, Top = 76, Width = 68, Height = 24, TextAlign = ContentAlignment.MiddleLeft };
+        long kb = File.Exists(anhangPfad) ? Math.Max(1, (new FileInfo(anhangPfad).Length + 1023) / 1024) : 0;
+        var txtAnhang = new TextBox { Left = 188, Top = 75, Width = 464, ReadOnly = true, BackColor = Color.FromArgb(245, 247, 250), Text = $"{Path.GetFileName(anhangPfad)} ({kb} KB)" };
+
+        _txtBody = new TextBox { Left = 16, Top = 112, Width = 636, Height = 250, Multiline = true, ScrollBars = ScrollBars.Vertical, Font = new Font("Segoe UI", 10f), Text = body.Replace("\n", Environment.NewLine) };
+        _lblWarn = new Label { Left = 16, Top = 368, Width = 520, Height = 36, ForeColor = Color.FromArgb(198, 40, 40), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Visible = false };
+        var btnAbbruch = new Button { Text = "Abbrechen", Left = 552, Top = 372, Width = 100, Height = 32, DialogResult = DialogResult.Cancel };
+
+        btnSenden.Click += (_, _) =>
+        {
+            if (File.Exists(zielPfad))
+            {
+                string sperre = ermittleSperre?.Invoke(zielPfad) ?? "";
+                if (!string.IsNullOrEmpty(sperre)) { _lblWarn.Text = $"Zieldatei ist gesperrt ({sperre}). Bitte schließen und erneut senden."; _lblWarn.Visible = true; return; }
+            }
+            string? dir = Path.GetDirectoryName(zielPfad);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            File.Copy(anhangPfad, zielPfad, true);
+            Program.SendeMailUeberOutlook(_txtAn.Text.Trim(), _txtBetreff.Text.Trim(), _txtBody.Text, zielPfad);
+            WurdeGesendet = true;
+            DialogResult = DialogResult.OK;
+            Close();
+        };
+
+        Controls.AddRange([btnSenden, lblAn, _txtAn, lblBetreff, _txtBetreff, lblAnhang, txtAnhang, _txtBody, _lblWarn, btnAbbruch]);
+        CancelButton = btnAbbruch;
     }
 }
 === FILE: src\XRechnungValidatorClient.cs ===
@@ -1291,9 +1048,9 @@ public static class XRechnungValidatorClient
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Version>0.1.0.9</Version>
-    <AssemblyVersion>0.1.0.9</AssemblyVersion>
-    <FileVersion>0.1.0.9</FileVersion>
+    <Version>0.2.0.0</Version>
+    <AssemblyVersion>0.2.0.0</AssemblyVersion>
+    <FileVersion>0.2.0.0</FileVersion>
     <OutputPath>bin\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <PublishDir>bin\publish\</PublishDir>
@@ -1307,6 +1064,5 @@ public static class XRechnungValidatorClient
   <ItemGroup>
     <PackageReference Include="PDFsharp" Version="6.1.1" />
     <PackageReference Include="System.Data.Odbc" Version="10.0.0" />
-    <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
   </ItemGroup>
 </Project>
