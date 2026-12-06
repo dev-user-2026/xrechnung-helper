@@ -1158,7 +1158,7 @@ public class ValidierungsDialog : Form
         Shown += async (_, _) =>
         {
             _spinTimer.Start();
-            var (ok, errs) = await XRechnungValidatorClient.ValidierePdfAsync(pdfPfad);
+            var valTask = XRechnungValidatorClient.ValidierePdfAsync(pdfPfad); await Task.WhenAll(valTask, Task.Delay(600)); var (ok, errs) = await valTask;
             _spinTimer.Stop();
             if (IsDisposed) return;
 
