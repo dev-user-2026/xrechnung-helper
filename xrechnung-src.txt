@@ -1,76 +1,85 @@
+=== FILE: hook32\NativeHook.cs ===
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace xrechnung.hook32.lib;
+
+public static unsafe class NativeHook
+{
+    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr hWnd, char* lpClassName, int nMaxCount);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr OpenEventW(uint dwDesiredAccess, int bInheritHandle, string lpName);
+    [DllImport("kernel32.dll")] private static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
+    [DllImport("kernel32.dll")] private static extern int CloseHandle(IntPtr hObject);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CREATESTRUCTW
+    {
+        public IntPtr lpCreateParams, hInstance, hMenu, hwndParent;
+        public int cy, cx, y, x, style;
+        public char* lpszName, lpszClass;
+        public uint dwExStyle;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CBT_CREATEWNDW
+    {
+        public CREATESTRUCTW* lpcs;
+        public IntPtr hwndInsertAfter;
+    }
+
+    [UnmanagedCallersOnly(EntryPoint = "CbtHookProc", CallConvs = [typeof(CallConvStdcall)])]
+    public static IntPtr CbtHookProc(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode == 3 && lParam != IntPtr.Zero)
+        {
+            IntPtr ev = OpenEventW(0x00100000, 0, "Local\\XRechnungBlockOutlookCreate");
+            if (ev != IntPtr.Zero)
+            {
+                uint state = WaitForSingleObject(ev, 0);
+                CloseHandle(ev);
+                if (state == 0)
+                {
+                    char* cls = stackalloc char[64];
+                    int len = GetClassNameW(wParam, cls, 64);
+                    if (len == 14 && new ReadOnlySpan<char>(cls, len).Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var cbt = (CBT_CREATEWNDW*)lParam;
+                        if (cbt->lpcs != null)
+                        {
+                            string titel = cbt->lpcs->lpszName != null ? new string(cbt->lpcs->lpszName) : "";
+                            if (!titel.Contains("Microsoft Outlook", StringComparison.OrdinalIgnoreCase))
+                                return (IntPtr)1;
+                        }
+                    }
+                }
+            }
+        }
+        return CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+    }
+}
 === FILE: hook32\Program.cs ===
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Windows.Forms;
 
 namespace xrechnung.hook32;
 
 internal static class Hook32Main
 {
-    private delegate IntPtr CbtProc(int nCode, IntPtr wParam, IntPtr lParam);
-    private static CbtProc? _cbtProc;
-    private static IntPtr _hook = IntPtr.Zero;
-
-    [DllImport("user32.dll")] private static extern IntPtr SetWindowsHookEx(int idHook, CbtProc lpfn, IntPtr hMod, uint dwThreadId);
-    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr LoadLibrary(string lpFileName);
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] private static extern IntPtr GetProcAddress(IntPtr hModule, string lpProcName);
+    [DllImport("user32.dll")] private static extern IntPtr SetWindowsHookEx(int idHook, IntPtr lpfn, IntPtr hMod, uint dwThreadId);
     [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hhk);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
-    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? lpModuleName);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr OpenEvent(uint dwDesiredAccess, bool bInheritHandle, string lpName);
-    [DllImport("kernel32.dll")] private static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
-    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr hObject);
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct CREATESTRUCT
-    {
-        public IntPtr lpCreateParams, hInstance, hMenu, hwndParent;
-        public int cy, cx, y, x, style;
-        public IntPtr lpszName, lpszClass;
-        public uint dwExStyle;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct CBT_CREATEWND
-    {
-        public IntPtr lpcs;
-        public IntPtr hwndInsertAfter;
-    }
-
-    private static bool IstBlockAktiv()
-    {
-        IntPtr ev = OpenEvent(0x00100000, false, @"Local\XRechnungBlockOutlookCreate");
-        if (ev == IntPtr.Zero) return false;
-        uint res = WaitForSingleObject(ev, 0);
-        CloseHandle(ev);
-        return res == 0;
-    }
 
     [STAThread]
     public static void Main(string[] args)
     {
         int parentPid = args.Length > 0 && int.TryParse(args[0], out int p) ? p : 0;
-        _cbtProc = (nCode, wParam, lParam) =>
-        {
-            if (nCode == 3 && IstBlockAktiv()) // HCBT_CREATEWND = 3 (synchron in CreateWindowEx!)
-            {
-                var cls = new StringBuilder(64);
-                GetClassName(wParam, cls, cls.Capacity);
-                if (cls.ToString().Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase))
-                {
-                    var cbt = Marshal.PtrToStructure<CBT_CREATEWND>(lParam);
-                    var cs = Marshal.PtrToStructure<CREATESTRUCT>(cbt.lpcs);
-                    string titel = cs.lpszName != IntPtr.Zero ? (Marshal.PtrToStringUni(cs.lpszName) ?? "") : "";
-                    if (!titel.Contains("Microsoft Outlook", StringComparison.OrdinalIgnoreCase))
-                        return (IntPtr)1; // Bricht CreateWindowEx in Outlook 2007 sofort ab -> 0ms Flash!
-                }
-            }
-            return CallNextHookEx(_hook, nCode, wParam, lParam);
-        };
-
-        using var cur = Process.GetCurrentProcess();
-        _hook = SetWindowsHookEx(5, _cbtProc, GetModuleHandle(cur.MainModule?.ModuleName), 0); // WH_CBT = 5
+        string dllPath = Path.Combine(AppContext.BaseDirectory, "xrechnung-hook32-lib.dll");
+        IntPtr hMod = LoadLibrary(dllPath);
+        IntPtr proc = hMod != IntPtr.Zero ? GetProcAddress(hMod, "CbtHookProc") : IntPtr.Zero;
+        IntPtr hook = proc != IntPtr.Zero ? SetWindowsHookEx(5, proc, hMod, 0) : IntPtr.Zero;
 
         if (parentPid > 0)
         {
@@ -80,9 +89,8 @@ internal static class Hook32Main
                 Application.Exit();
             });
         }
-
         Application.Run();
-        if (_hook != IntPtr.Zero) UnhookWindowsHookEx(_hook);
+        if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook);
     }
 }
 === FILE: hook32\xrechnung-hook32.csproj ===
@@ -92,6 +100,19 @@ internal static class Hook32Main
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <PlatformTarget>x86</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OutputPath>..\bin\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+</Project>
+=== FILE: hook32\xrechnung-hook32-lib.csproj ===
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <PlatformTarget>x86</PlatformTarget>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <OutputPath>..\bin\</OutputPath>
