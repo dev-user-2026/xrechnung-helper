@@ -17,8 +17,6 @@ public class FehlerDialog : Window
         Topmost = false;
         CanResize = true;
         ShowInTaskbar = false;
-        Opacity = 0;
-        Opened += (_, _) => Opacity = 1;
         // Overlay wird vom Watcher verwaltet
 
         var kopf = new TextBlock
