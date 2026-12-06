@@ -12,5 +12,6 @@ Dateien für neuen Chat-Start (aus xrechnung-helper): ki-contracts.txt + working
 
 2. ARBEITSWEISE & CODE-STRUKTUR
 - Keine Base64-/GZip-Komprimierung in PowerShell (Kaspersky); max. ~60 Zeilen pro Block; UTF-8 ohne BOM mit `r`n.
+- Code immer nur in Teilen (ein Block pro Antwort) ausgeben; nächster Teil erst nach Bestätigung mit "c" oder Ziffer.
 - Jedes Code-Skript beginnt mit: Clear-Host
 - Jedes Code-Skript endet mit: & "C:\MyProjects\Development\xrechnungen\xrechnung-helper\build-push.ps1"
