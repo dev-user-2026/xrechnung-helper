@@ -1247,7 +1247,6 @@ internal class Program
                 SetWindowLong32(dlgHwnd, -8, ownerHwnd);
                 EnableWindow(ownerHwnd, false);
                 SetWindowPos(dlgHwnd, IntPtr.Zero, x, y, 0, 0, 0x0003);
-                SetWindowPos(ownerHwnd, dlgHwnd, 0, 0, 0, 0, 0x0013);
             }
             else
             {
@@ -1450,10 +1449,9 @@ internal class Program
             if (Path.GetFileName(pfad).StartsWith("xr_", StringComparison.OrdinalIgnoreCase)) return;
             if (!aktiv.TryAdd(pfad, 0)) return;
             if (letzte.TryGetValue(pfad, out var t0) && (DateTime.UtcNow - t0).TotalSeconds < 1.0) { aktiv.TryRemove(pfad, out _); return; }
+            if (_aktiverPdcOwner != IntPtr.Zero) { aktiv.TryRemove(pfad, out _); return; }
             letzte[pfad] = DateTime.UtcNow; _letztePdcPdf = pfad; Interlocked.Exchange(ref _letzterFswTriggerTicks, DateTime.UtcNow.Ticks); _pdcExportAktiv = true;
-                            Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
-                            long klickTicks = DateTime.UtcNow.Ticks;
-                            _ = Task.Run(async () => { await Task.Delay(900); if (Interlocked.Read(ref _letzterFswTriggerTicks) < klickTicks && !string.IsNullOrEmpty(_letztePdcPdf) && File.Exists(_letztePdcPdf)) File.SetLastWriteTimeUtc(_letztePdcPdf, DateTime.UtcNow); });
+            Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
 
             string? kopie = null;
             string? fertigPdf = null;
