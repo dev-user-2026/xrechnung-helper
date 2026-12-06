@@ -1176,6 +1176,9 @@ internal class Program
     [DllImport("user32.dll")] private static extern int GetSystemMetrics(int nIndex);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
 
+    [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
     private static IntPtr FindeSichtbaresPdcFenster()
     {
         var pdcPids = Process.GetProcesses()
@@ -1190,9 +1193,14 @@ internal class Program
         EnumWindows((hWnd, _) =>
         {
             if (!IsWindowVisible(hWnd)) return true;
+            if (GetWindow(hWnd, 4) != IntPtr.Zero) return true;
             GetWindowThreadProcessId(hWnd, out uint pid);
-            if (pdcPids.Contains(pid))
+            if (pdcPids.Contains(pid) && GetWindowRect(hWnd, out RECT r))
             {
+                int w = r.Right - r.Left;
+                int h = r.Bottom - r.Top;
+                if (w < 500 || h < 350) return true;
+
                 var sb = new StringBuilder(256);
                 GetWindowText(hWnd, sb, sb.Capacity);
                 string titel = sb.ToString();
@@ -1212,7 +1220,6 @@ internal class Program
 
         return vorschauHwnd != IntPtr.Zero ? vorschauHwnd : fallbackHwnd;
     }
-
     private static IntPtr _aktiverPdcOwner = IntPtr.Zero;
     private static bool _uebergabeAktiv = false;
 
