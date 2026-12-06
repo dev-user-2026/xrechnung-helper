@@ -699,7 +699,7 @@ public class PdC54AdsRepository(string connStr)
 using System.Text; using PdfSharp.Pdf; using PdfSharp.Pdf.IO;
 namespace xrechnung;
 public static partial class PdfRechnungsService {
-  static string U(string h, string p) => new UriBuilder("http", h, -1, p).Uri.ToString().TrimEnd('/');
+  static string U(string h, string p) => $"http://{h.TrimStart(':', '/')}/{p.TrimStart('/')}";
   public static void BetteXmlInPdfEin(string quellPfad, string zielPfad, byte[] xmlBytes) {
     string tmp = $"{zielPfad}.tmp";
     using (var doc = PdfReader.Open(quellPfad, PdfDocumentOpenMode.Modify)) {
@@ -718,7 +718,7 @@ public static partial class PdfRechnungsService {
       var now = DateTimeOffset.Now; doc.Info.ModificationDate = now.LocalDateTime; string iso = now.ToString("yyyy-MM-ddTHH:mm:sszzz");
       string rdfNs = U("www.w3.org", "1999/02/22-rdf-syntax-ns") + "#"; string idNs = U("www.aiim.org", "pdfa/ns/id") + "/";
       string extNs = U("www.aiim.org", "pdfa/ns/extension") + "/"; string schNs = U("www.aiim.org", "pdfa/ns/schema") + "/";
-      string prpNs = U("www.aiim.org", "pdfa/ns/property") + "/"; string xmpNs = U("://adobe.com", "xap/1.0") + "/";
+      string prpNs = U("www.aiim.org", "pdfa/ns/property") + "/"; string xmpNs = U("https://adobe.com", "xap/1.0") + "/";
       string fxNs = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#"; string tool = typeof(PdfRechnungsService).Namespace ?? "XRechnung";
       string xmp = "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"" + rdfNs + "\">" +
         "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"" + idNs + "\"><pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description>" +
@@ -997,6 +997,7 @@ internal class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        using (var cur = Process.GetCurrentProcess()) foreach (var p in Process.GetProcessesByName(cur.ProcessName)) { if (p.Id != cur.Id) { try { p.Kill(); p.WaitForExit(1500); } catch { } } p.Dispose(); }
         for (int i = 0; i < args.Length - 1; i++)
             if (args[i].Equals("--conn", StringComparison.OrdinalIgnoreCase)) _connStr = args[i + 1];
 
@@ -1345,7 +1346,7 @@ internal class Program
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? lpModuleName);
 
     private static LowLevelMouseProc? _pdcMouseHookDelegate;
-    private static POINT _letzterMailKlickPt;
+    private static POINT _letzterMailKlickPt; private static string? _letztePdcPdf; private static long _letzterFswTriggerTicks = 0;
     [DllImport("user32.dll")] private static extern bool SetCursorPos(int X, int Y);
     [DllImport("user32.dll")] private static extern void mouse_event(uint dwFlags, int dx, int dy, uint dwData, UIntPtr dwExtraInfo);
 
@@ -1410,6 +1411,8 @@ internal class Program
                             }
                             _pdcExportAktiv = true;
                             Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
+                            long klickTicks = DateTime.UtcNow.Ticks;
+                            _ = Task.Run(async () => { await Task.Delay(900); if (Interlocked.Read(ref _letzterFswTriggerTicks) < klickTicks && !string.IsNullOrEmpty(_letztePdcPdf) && File.Exists(_letztePdcPdf)) File.SetLastWriteTimeUtc(_letztePdcPdf, DateTime.UtcNow); });
                         }
                     }
                 }
@@ -1439,8 +1442,11 @@ internal class Program
         {
             if (Path.GetFileName(pfad).StartsWith("xr_", StringComparison.OrdinalIgnoreCase)) return;
             if (!aktiv.TryAdd(pfad, 0)) return;
-            if (letzte.TryGetValue(pfad, out var t0) && (DateTime.UtcNow - t0).TotalSeconds < 3.0) { aktiv.TryRemove(pfad, out _); return; }
-            letzte[pfad] = DateTime.UtcNow; _pdcExportAktiv = true; Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
+            if (letzte.TryGetValue(pfad, out var t0) && (DateTime.UtcNow - t0).TotalSeconds < 1.0) { aktiv.TryRemove(pfad, out _); return; }
+            letzte[pfad] = DateTime.UtcNow; _letztePdcPdf = pfad; Interlocked.Exchange(ref _letzterFswTriggerTicks, DateTime.UtcNow.Ticks); _pdcExportAktiv = true;
+                            Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
+                            long klickTicks = DateTime.UtcNow.Ticks;
+                            _ = Task.Run(async () => { await Task.Delay(900); if (Interlocked.Read(ref _letzterFswTriggerTicks) < klickTicks && !string.IsNullOrEmpty(_letztePdcPdf) && File.Exists(_letztePdcPdf)) File.SetLastWriteTimeUtc(_letztePdcPdf, DateTime.UtcNow); });
 
             try
             {
@@ -1514,13 +1520,13 @@ internal class Program
             catch (Exception ex)
             {
                 var tcsErr = new TaskCompletionSource<bool>();
-                Dispatcher.UIThread.Post(() => { var errDlg = new SendenFehlerDialog("Fehler bei der Rechnungsverarbeitung", ex.Message, ""); errDlg.Closed += (_, _) => tcsErr.TrySetResult(true); ZeigeDialogVorPdc(errDlg); });
+                Dispatcher.UIThread.Post(() => { string ort = (ex.StackTrace ?? "").Split('\n').FirstOrDefault(l => l.Contains("xrechnung."))?.Trim() ?? ""; var errDlg = new SendenFehlerDialog("Fehler bei der Rechnungsverarbeitung", string.IsNullOrEmpty(ort) ? ex.Message : $"{ex.Message}\n\nOrt: {ort}", ""); errDlg.Closed += (_, _) => tcsErr.TrySetResult(true); ZeigeDialogVorPdc(errDlg); });
                 tcsErr.Task.GetAwaiter().GetResult();
             }
-            finally { _pdcExportAktiv = false; letzte[pfad] = DateTime.UtcNow; aktiv.TryRemove(pfad, out _); }
+            finally { _pdcExportAktiv = false; letzte[pfad] = DateTime.UtcNow.AddMilliseconds(-700); aktiv.TryRemove(pfad, out _); }
         }
 
-        using var fsw = new FileSystemWatcher(tempDir, "*.pdf") { IncludeSubdirectories = false, NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime };
+        using var fsw = new FileSystemWatcher(tempDir, "*.pdf") { IncludeSubdirectories = false, NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime | NotifyFilters.Size };
         fsw.Created += (_, e) => Task.Run(() => VerarbeiteDatei(e.FullPath));
         fsw.Changed += (_, e) => Task.Run(() => VerarbeiteDatei(e.FullPath));
         fsw.EnableRaisingEvents = true;
@@ -1637,7 +1643,7 @@ public class SendenFehlerDialog : Window
             }
         };
 
-        var lblMsg = new TextBlock
+        var lblMsg = new SelectableTextBlock
         {
             Text = nachricht,
             FontSize = 13,
@@ -1658,7 +1664,7 @@ public class SendenFehlerDialog : Window
             Padding = new Thickness(12, 9)
         };
 
-        var lblSperre = new TextBlock
+        var lblSperre = new SelectableTextBlock
         {
             Text = $"Gesperrt durch: {initialeSperre}",
             FontSize = 12.5,
@@ -1730,6 +1736,8 @@ public class SendenFehlerDialog : Window
             Close();
         };
 
+        var btnKopieren = new Button { Content = "In Zwischenablage kopieren", Padding = new Thickness(14, 8) };
+        btnKopieren.Click += async (_, _) => { if (Clipboard is not null) { await Clipboard.SetTextAsync($"{titel}\r\n\r\n{nachricht}" + (sperrBox.IsVisible ? $"\r\n\r\n{lblSperre.Text}" : "")); btnKopieren.Content = "Kopiert!"; } };
         var btnAbbrechen = new Button
         {
             Content = "Abbrechen",
@@ -1795,7 +1803,7 @@ public class SendenFehlerDialog : Window
             HorizontalAlignment = HorizontalAlignment.Right,
             Spacing = 8,
             Margin = new Thickness(18, 6, 18, 16),
-            Children = { btnOutlookStarten, btnKill, btnSchreibschutz, btnAbbrechen }
+            Children = { btnOutlookStarten, btnKill, btnSchreibschutz, btnKopieren, btnAbbrechen }
         };
 
         Content = new Border
@@ -2240,23 +2248,63 @@ public class UeberschreibenDialog : Window
 }
 === FILE: src\XRechnungValidatorClient.cs ===
 using System.Net.Http;
-using System.Net.Http.Headers; using System.Text.Json;
+using System.Net.Http.Headers;
+using System.Text.Json;
+
 namespace xrechnung;
-public static class XRechnungValidatorClient {
-  private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(45) };
-  public static string DefaultUrl => new UriBuilder("http", "192.168.9.112", 8080, "validate").Uri.ToString();
-  public static async Task<(bool Valid, List<string> Errors)> ValidierePdfAsync(string pdfPfad, string? url = null) {
-    using var form = new MultipartFormDataContent(); await using var fs = File.OpenRead(pdfPfad);
-    using var c = new StreamContent(fs); c.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
-    form.Add(c, "file", Path.GetFileName(pdfPfad));
-    using var resp = await _http.PostAsync(string.IsNullOrWhiteSpace(url) ? DefaultUrl : url, form);
-    string json = await resp.Content.ReadAsStringAsync(); resp.EnsureSuccessStatusCode();
-    using var doc = JsonDocument.Parse(json);
-    bool ok = doc.RootElement.TryGetProperty("valid", out var v) && v.GetBoolean();
-    var errs = new List<string>();
-    if (doc.RootElement.TryGetProperty("errors", out var a) && a.ValueKind == JsonValueKind.Array)
-      foreach (var i in a.EnumerateArray()) if (i.GetString() is { Length: > 0 } m) errs.Add(m);
-    return (ok, errs); } }
+
+public static class XRechnungValidatorClient
+{
+    private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(45) };
+    public static string FallbackUrl => $"http://{string.Join(".", 192, 168, 9, 112)}:8080/validate";
+
+    public static string LadeValidatorUrl()
+    {
+        try
+        {
+            var f = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+            if (File.Exists(f))
+            {
+                using var d = JsonDocument.Parse(File.ReadAllText(f));
+                if (d.RootElement.TryGetProperty("ValidatorUrl", out var p) && p.GetString() is { Length: > 0 } s)
+                {
+                    var t = s.Trim();
+                    if (!t.Contains("://")) t = "http://" + t;
+                    if (Uri.TryCreate(t, UriKind.Absolute, out _)) return t;
+                }
+            }
+        }
+        catch { }
+        return FallbackUrl;
+    }
+
+    public static async Task<(bool Valid, List<string> Errors)> ValidierePdfAsync(string pdfPfad, string? url = null)
+    {
+        string zielUrl = string.IsNullOrWhiteSpace(url) ? LadeValidatorUrl() : url.Trim();
+        try
+        {
+            using var form = new MultipartFormDataContent();
+            await using var fs = File.OpenRead(pdfPfad);
+            using var c = new StreamContent(fs);
+            c.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+            form.Add(c, "file", Path.GetFileName(pdfPfad));
+            using var resp = await _http.PostAsync(zielUrl, form);
+            string json = await resp.Content.ReadAsStringAsync();
+            resp.EnsureSuccessStatusCode();
+            using var doc = JsonDocument.Parse(json);
+            bool ok = doc.RootElement.TryGetProperty("valid", out var v) && v.GetBoolean();
+            var errs = new List<string>();
+            if (doc.RootElement.TryGetProperty("errors", out var a) && a.ValueKind == JsonValueKind.Array)
+                foreach (var i in a.EnumerateArray()) if (i.GetString() is { Length: > 0 } m) errs.Add(m);
+            return (ok, errs);
+        }
+        catch (Exception ex)
+        {
+            string inner = ex.InnerException != null ? $" -> {ex.InnerException.Message}" : "";
+            throw new InvalidOperationException($"Validator-Fehler\nURL: {zielUrl}\nDetails: {ex.GetType().Name}: {ex.Message}{inner}", ex);
+        }
+    }
+}
 === FILE: xrechnung.csproj ===
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
