@@ -38,7 +38,7 @@ public class FehlerDialog : Form
             ForeColor = Color.FromArgb(140, 20, 20),
             Font = new Font("Segoe UI", 9.5f),
             Dock = DockStyle.Fill,
-            Text = string.Join(Environment.NewLine + Environment.NewLine, fehler.Select(f => $"[{f.Bereich}] {f.Meldung}"))
+            Text = string.Join(Environment.NewLine + Environment.NewLine, fehler.Select(f => $"[{f.Quelle}] {f.Meldung}"))
         };
 
         var pnlBody = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
@@ -551,7 +551,6 @@ internal static class Program
     }
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
     private delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
-    private static WinEventDelegate? _outlookEventDelegate;
     public static volatile bool OutlookHintergrundStartAktiv = false;
     private static string _connStr = "DSN=remote_ads;";
     private static bool IstOutlookBlockAktiv() => _pdcExportAktiv || DateTime.UtcNow.Ticks < Interlocked.Read(ref _outlookBlockBisTicks);
@@ -659,7 +658,283 @@ internal static class Program
 [StructLayout(LayoutKind.Sequential)] private struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout; }
     [DllImport("user32.dll")] private static extern bool FlashWindowEx(ref FLASHWINFO pwfi);
 
-    [STAThread]
+    private static void StarteTempWatcher()
+    {
+        string tempDir = Path.GetTempPath();
+        using var fsw = new FileSystemWatcher(tempDir, "*.pdf")
+        {
+            IncludeSubdirectories = true,
+            NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime | NotifyFilters.Size,
+            EnableRaisingEvents = true
+        };
+        void OnEvent(object _, FileSystemEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(e.FullPath) || !e.FullPath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return;
+            if (e.FullPath.Contains(@"\xr_versand\", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(e.FullPath).StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase)) return;
+            if (letzte.TryGetValue(e.FullPath, out var t) && (DateTime.UtcNow - t).TotalSeconds < 2) return;
+            _ = Task.Run(() => VerarbeiteDatei(e.FullPath));
+        }
+        fsw.Created += OnEvent;
+        fsw.Changed += OnEvent;
+        Thread.Sleep(Timeout.Infinite);
+    }
+
+    private static void VerarbeiteDatei(string pfad)
+    {
+        if (!aktiv.TryAdd(pfad, 0)) return;
+        string? kopie = null;
+        string? fertigPdf = null;
+        try
+        {
+            for (int i = 0; i < 30; i++)
+            {
+                try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); if (fs.Length > 512) break; } catch { }
+                Thread.Sleep(100);
+            }
+            if (!File.Exists(pfad)) return;
+
+            string tempDir = Path.GetTempPath();
+            kopie = Path.Combine(tempDir, "xr_work_" + Guid.NewGuid().ToString("N") + ".pdf");
+            File.Copy(pfad, kopie, true);
+
+            var pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie);
+            if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) return;
+
+            letzte[pfad] = DateTime.UtcNow;
+            _letztePdcPdf = pfad;
+            Interlocked.Exchange(ref _letzterFswTriggerTicks, DateTime.UtcNow.Ticks);
+            _pdcExportAktiv = true;
+            Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
+
+            var repo = new PdC54AdsRepository(_connStr);
+            var dbR = repo.LadeRechnung(pdfDaten.RechnungsNummer);
+            var fehler = new List<FehlerEintrag>();
+            if (dbR == null)
+            {
+                fehler.Add(new FehlerEintrag("Datenbank", $"Rechnung '{pdfDaten.RechnungsNummer}' wurde nicht in PdC gefunden."));
+            }
+            else
+            {
+                foreach (var msg in PdfRechnungsService.ValidierePdfGegenDb(pdfDaten, dbR))
+                    fehler.Add(new FehlerEintrag("Abgleich", msg));
+            }
+
+            if (fehler.Count > 0 || dbR == null)
+            {
+                _pdcExportAktiv = false;
+                _uiInvoker?.Invoke(() =>
+                {
+                    IntPtr h = FindeSichtbaresPdcFenster();
+                    using var f = new FehlerDialog("Fehler beim Erzeugen der XRechnung", fehler);
+                    if (h != IntPtr.Zero) f.ShowDialog(new Win32Owner(h)); else f.ShowDialog();
+                });
+                return;
+            }
+
+            string saubereRgNr = string.Concat(dbR.RechnungsNummer.Split(Path.GetInvalidFileNameChars())).Trim();
+            string basisName = Path.GetFileNameWithoutExtension(pfad);
+            string ext = Path.GetExtension(pfad);
+            string zielOrdner = !string.IsNullOrWhiteSpace(_pdfAusgabeOrdner) ? _pdfAusgabeOrdner : Path.GetDirectoryName(pfad) ?? tempDir;
+            string zielDatei = Path.Combine(zielOrdner, string.IsNullOrWhiteSpace(saubereRgNr) ? $"{basisName}{ext}" : $"{saubereRgNr}{ext}");
+
+            byte[] xmlBytes = PdfRechnungsService.ErzeugeXRechnungBytes(dbR, pdfDaten);
+            string versandDir = Path.Combine(tempDir, "xr_versand");
+            Directory.CreateDirectory(versandDir);
+            string versandDateiName = string.IsNullOrWhiteSpace(saubereRgNr) ? $"{basisName}{ext}" : $"{saubereRgNr}{ext}";
+            fertigPdf = Path.Combine(versandDir, versandDateiName);
+            PdfRechnungsService.BetteXmlInPdfEin(kopie, fertigPdf, xmlBytes);
+
+            string betreff = Path.GetFileNameWithoutExtension(pfad);
+            string text = $"Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere {betreff} als XRechnung-PDF.\n\nMit freundlichen Gr\u00FC\u00DFen";
+            _pdcExportAktiv = false;
+
+            _uiInvoker?.Invoke(() =>
+            {
+                IntPtr pdcHwnd = FindeSichtbaresPdcFenster();
+                IWin32Window? owner = pdcHwnd != IntPtr.Zero ? new Win32Owner(pdcHwnd) : null;
+
+                if (File.Exists(zielDatei))
+                {
+                    using var u = new UeberschreibenDialog(zielDatei, ErmittleSperrendenProzess);
+                    if ((owner != null ? u.ShowDialog(owner) : u.ShowDialog()) != DialogResult.OK || !u.SollUeberschreiben)
+                        return;
+                }
+
+                using (var v = new ValidierungsDialog(fertigPdf))
+                {
+                    if ((owner != null ? v.ShowDialog(owner) : v.ShowDialog()) != DialogResult.OK || !v.IstValidiert)
+                        return;
+                }
+
+                using var m = new MailProxyDialog(dbR.KundenEmail.Trim(), betreff, text, fertigPdf, zielDatei, ErmittleSperrendenProzess);
+                if (owner != null) m.ShowDialog(owner); else m.ShowDialog();
+            });
+        }
+        catch (Exception ex) { Log($"VerarbeiteDatei Fehler: {ex.Message}"); }
+        finally
+        {
+            _pdcExportAktiv = false;
+            if (!string.IsNullOrEmpty(kopie)) try { File.Delete(kopie); } catch { }
+            if (!string.IsNullOrEmpty(fertigPdf)) try { File.Delete(fertigPdf); } catch { }
+            try { File.Delete(pfad); } catch { }
+            _letztePdcPdf = null;
+            letzte[pfad] = DateTime.UtcNow;
+            aktiv.TryRemove(pfad, out _);
+        }
+    }
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(System.Drawing.Point pt);
+    [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    private static void StartePdcMailButtonHook()
+    {
+        bool warGedrueckt = false;
+        while (true)
+        {
+            Thread.Sleep(25);
+            bool gedrueckt = (GetAsyncKeyState(0x01) & 0x8000) != 0;
+            if (gedrueckt && !warGedrueckt)
+            {
+                var pt = Cursor.Position;
+                IntPtr h = WindowFromPoint(pt);
+                if (h != IntPtr.Zero)
+                {
+                    GetWindowThreadProcessId(h, out uint pid);
+                    try
+                    {
+                        using var p = Process.GetProcessById((int)pid);
+                        if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase))
+                        {
+                            Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
+                            long klickTicks = DateTime.UtcNow.Ticks;
+                            _ = Task.Run(async () =>
+                            {
+                                await Task.Delay(500);
+                                string? pdf = _letztePdcPdf;
+                                if (Interlocked.Read(ref _letzterFswTriggerTicks) < klickTicks && !string.IsNullOrEmpty(pdf) && File.Exists(pdf))
+                                    VerarbeiteDatei(pdf);
+                            });
+                        }
+                    }
+                    catch { }
+                }
+            }
+            warGedrueckt = gedrueckt;
+        }
+    }
+
+    private static void StarteOutlookWaechter()
+    {
+        while (true)
+        {
+            Thread.Sleep(150);
+            if (!IstOutlookBlockAktiv()) continue;
+            EnumWindows((hWnd, _) =>
+            {
+                if (!IsWindowVisible(hWnd)) return true;
+                var sb = new StringBuilder(64);
+                GetClassName(hWnd, sb, sb.Capacity);
+                if (sb.ToString().Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase))
+                {
+                    GetWindowThreadProcessId(hWnd, out uint pid);
+                    try
+                    {
+                        using var p = Process.GetProcessById((int)pid);
+                        if (p.ProcessName.Equals("OUTLOOK", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var tSb = new StringBuilder(256);
+                            GetWindowText(hWnd, tSb, tSb.Capacity);
+                            string t = tSb.ToString();
+                            if (t.Contains("Nachricht", StringComparison.OrdinalIgnoreCase) || t.Contains("Message", StringComparison.OrdinalIgnoreCase) || t.Contains("Unbenannt", StringComparison.OrdinalIgnoreCase))
+                                PostMessage(hWnd, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                        }
+                    }
+                    catch { }
+                }
+                return true;
+            }, IntPtr.Zero);
+        }
+    }
+    public static void SendeMailUeberOutlook(string an, string betreff, string body, string anhangPfad)
+    {
+        Interlocked.Exchange(ref _outlookBlockBisTicks, 0);
+        _pdcExportAktiv = false;
+        Type? t = Type.GetTypeFromProgID("Outlook.Application");
+        if (t == null) throw new InvalidOperationException("Microsoft Outlook ist nicht installiert.");
+        dynamic app = Activator.CreateInstance(t)!;
+        dynamic mail = app.CreateItem(0);
+        mail.To = an;
+        mail.Subject = betreff;
+        mail.Body = body;
+        if (!string.IsNullOrWhiteSpace(anhangPfad) && File.Exists(anhangPfad))
+            mail.Attachments.Add(anhangPfad);
+        mail.Send();
+    }
+
+    private static IntPtr FindeSichtbaresPdcFenster()
+    {
+        var pdcPids = Process.GetProcesses()
+            .Where(p => p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase))
+            .Select(p => (uint)p.Id).ToHashSet();
+        if (pdcPids.Count == 0) return IntPtr.Zero;
+
+        IntPtr vorschauHwnd = IntPtr.Zero;
+        IntPtr fallbackHwnd = IntPtr.Zero;
+        EnumWindows((hWnd, _) =>
+        {
+            if (!IsWindowVisible(hWnd) || GetWindow(hWnd, 4) != IntPtr.Zero) return true;
+            GetWindowThreadProcessId(hWnd, out uint pid);
+            if (pdcPids.Contains(pid) && GetWindowRect(hWnd, out RECT r) && (r.Right - r.Left) >= 500 && (r.Bottom - r.Top) >= 350)
+            {
+                var sb = new StringBuilder(256);
+                GetWindowText(hWnd, sb, sb.Capacity);
+                string titel = sb.ToString();
+                if (!string.IsNullOrWhiteSpace(titel))
+                {
+                    if (titel.Contains("Vorschau", StringComparison.OrdinalIgnoreCase) || titel.Contains("Preview", StringComparison.OrdinalIgnoreCase))
+                    { vorschauHwnd = hWnd; return false; }
+                    if (fallbackHwnd == IntPtr.Zero) fallbackHwnd = hWnd;
+                }
+            }
+            return true;
+        }, IntPtr.Zero);
+        return vorschauHwnd != IntPtr.Zero ? vorschauHwnd : fallbackHwnd;
+    }
+
+    private static IntPtr FindeOutlookHauptfenster()
+    {
+        var pids = Process.GetProcessesByName("OUTLOOK").Select(p => (uint)p.Id).ToHashSet();
+        if (pids.Count == 0) return IntPtr.Zero;
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((hWnd, _) =>
+        {
+            GetWindowThreadProcessId(hWnd, out uint pid);
+            if (!pids.Contains(pid)) return true;
+            var sb = new StringBuilder(64);
+            GetClassName(hWnd, sb, sb.Capacity);
+            if (sb.ToString().Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase)) { found = hWnd; return false; }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    private static bool IstOutlookAktiv() => Process.GetProcessesByName("OUTLOOK").Length > 0;
+
+    private static string ErmittleSperrendenProzess(string pfad)
+    {
+        try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return ""; }
+        catch { return "Datei in anderem Programm geöffnet"; }
+    }
+
+    private static void Log(string msg)
+    {
+        try { File.AppendAllText(logPfad, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {msg}{Environment.NewLine}"); } catch { }
+    }
+}
 === FILE: src\SendenFehlerDialog.cs ===
 using System.Drawing;
 using System.Windows.Forms;
