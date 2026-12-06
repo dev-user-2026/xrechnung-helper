@@ -1213,11 +1213,16 @@ internal class Program
         return vorschauHwnd != IntPtr.Zero ? vorschauHwnd : fallbackHwnd;
     }
 
-    private static void ZeigeDialogVorPdc(Window dlg)
-    {
-        IntPtr ownerHwnd = FindeSichtbaresPdcFenster();
+    private static IntPtr _aktiverPdcOwner = IntPtr.Zero;
+    private static bool _uebergabeAktiv = false;
 
-        dlg.Topmost = true;
+    public static void ZeigeDialogVorPdc(Window dlg)
+    {
+        IntPtr ownerHwnd = _aktiverPdcOwner != IntPtr.Zero ? _aktiverPdcOwner : FindeSichtbaresPdcFenster();
+        _aktiverPdcOwner = ownerHwnd;
+
+        dlg.ShowInTaskbar = false;
+        dlg.Topmost = false;
         dlg.WindowStartupLocation = WindowStartupLocation.Manual;
         int sw = GetSystemMetrics(0);
         int sh = GetSystemMetrics(1);
@@ -1229,54 +1234,46 @@ internal class Program
 
         dlg.Show();
         var dlgHwnd = dlg.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
-
         if (dlgHwnd != IntPtr.Zero)
         {
-            ShowWindow(dlgHwnd, 5); // SW_SHOW
-            SetWindowPos(dlgHwnd, IntPtr.Zero, x, y, 0, 0, 0x0041);
-
-            // 1. ZUERST Fokus sauber vom aktuellen Vordergrundfenster auf unseren Dialog übertragen
-            IntPtr fg = GetForegroundWindow();
-            uint fgThread = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out _) : 0;
-            uint myThread = GetCurrentThreadId();
-            if (fgThread != 0 && fgThread != myThread)
-            {
-                AttachThreadInput(myThread, fgThread, true);
-                BringWindowToTop(dlgHwnd);
-                SetForegroundWindow(dlgHwnd);
-                AttachThreadInput(myThread, fgThread, false);
-            }
-            else
-            {
-                BringWindowToTop(dlgHwnd);
-                SetForegroundWindow(dlgHwnd);
-            }
-
-            // 2. ERST DANACH die PdC-Vorschau als Owner setzen und sperren (sonst springt Windows zu PS!)
+            ShowWindow(dlgHwnd, 5);
             if (ownerHwnd != IntPtr.Zero)
             {
-                int exStyle = GetWindowLong32(dlgHwnd, -20); SetWindowLong32(dlgHwnd, -20, (IntPtr)(exStyle & ~0x00040000)); SetWindowLong32(dlgHwnd, -8, ownerHwnd);
-                dlg.Closing += (_, _) =>
-                {
-                    uint ownThread = GetWindowThreadProcessId(ownerHwnd, out _);
-                    uint myThread = GetCurrentThreadId();
-                    if (ownThread != 0 && ownThread != myThread)
-                    {
-                        AttachThreadInput(myThread, ownThread, true);
-                        BringWindowToTop(ownerHwnd);
-                        SetForegroundWindow(ownerHwnd);
-                        AttachThreadInput(myThread, ownThread, false);
-                    }
-                    else
-                    {
-                        SetForegroundWindow(ownerHwnd);
-                    }
-                };
+                SetWindowLong32(dlgHwnd, -8, ownerHwnd);
+                EnableWindow(ownerHwnd, false);
             }
+            SetWindowPos(dlgHwnd, IntPtr.Zero, x, y, 0, 0, 0x0043);
+            BringWindowToTop(dlgHwnd);
+            SetForegroundWindow(dlgHwnd);
         }
+
+        dlg.Closed += (_, _) =>
+        {
+            if (_uebergabeAktiv) return;
+            IntPtr own = _aktiverPdcOwner;
+            _aktiverPdcOwner = IntPtr.Zero;
+            if (own != IntPtr.Zero)
+            {
+                EnableWindow(own, true);
+                SetForegroundWindow(own);
+            }
+        };
         dlg.Activate();
     }
 
+    public static void WechsleModalZu(Window aktuell, Window naechster)
+    {
+        _uebergabeAktiv = true;
+        try
+        {
+            ZeigeDialogVorPdc(naechster);
+            aktuell.Close();
+        }
+        finally
+        {
+            _uebergabeAktiv = false;
+        }
+    }
     public static void AktivierePdcVorschau()
     {
         IntPtr h = FindeSichtbaresPdcFenster();
@@ -1495,27 +1492,45 @@ internal class Program
                 string archivBasis = string.IsNullOrWhiteSpace(saubereRgNr) ? basisName : saubereRgNr;
                 string archivDateiName = string.IsNullOrWhiteSpace(saubererFirmenname) ? $"{archivBasis}{ext}" : $"{archivBasis}-{saubererFirmenname}{ext}";
                 string zielDatei = Path.Combine(LadeArchivRoot(), dbR.RechnungsDatum.ToString("yyyy"), dbR.RechnungsDatum.ToString("MM"), "AR", archivDateiName);
-                if (File.Exists(zielDatei))
-                {
-                    var tcsUeb = new TaskCompletionSource<bool>();
-                    Dispatcher.UIThread.Post(() => { var dlg = new UeberschreibenDialog(zielDatei, ErmittleSperrendenProzess); dlg.Closed += (_, _) => tcsUeb.TrySetResult(dlg.SollUeberschreiben); ZeigeDialogVorPdc(dlg); });
-                    if (!tcsUeb.Task.GetAwaiter().GetResult()) return;
-                }
-
                 byte[] xmlBytes = PdfRechnungsService.ErzeugeXRechnungBytes(dbR, pdfDaten);
                 string versandDir = Path.Combine(tempDir, "xr_versand"); Directory.CreateDirectory(versandDir);
                 string versandDateiName = string.IsNullOrWhiteSpace(saubereRgNr) ? $"{basisName}{ext}" : $"{saubereRgNr}{ext}";
                 string fertigPdf = Path.Combine(versandDir, versandDateiName);
                 PdfRechnungsService.BetteXmlInPdfEin(kopie, fertigPdf, xmlBytes); try { File.Delete(kopie); } catch { }
-                var tcsXr = new TaskCompletionSource<bool>();
-                Dispatcher.UIThread.Post(() => { var vDlg = new ValidierungsDialog(fertigPdf); vDlg.Closed += (_, _) => tcsXr.TrySetResult(vDlg.IstValidiert); ZeigeDialogVorPdc(vDlg); });
-                if (!tcsXr.Task.GetAwaiter().GetResult()) return;
 
                 string betreff = Path.GetFileNameWithoutExtension(pfad);
                 string text = $"Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere {betreff} als XRechnung-PDF.\n\nMit freundlichen Gr\u00FC\u00DFen";
-                _pdcExportAktiv = false; var tcsMail = new TaskCompletionSource<bool>();
-                Dispatcher.UIThread.Post(() => { var mailDlg = new MailProxyDialog(dbR.KundenEmail.Trim(), betreff, text, fertigPdf, zielDatei, ErmittleSperrendenProzess); mailDlg.Closed += (_, _) => tcsMail.TrySetResult(mailDlg.WurdeGesendet); ZeigeDialogVorPdc(mailDlg); });
-                tcsMail.Task.GetAwaiter().GetResult();
+                _pdcExportAktiv = false;
+
+                var tcsKette = new TaskCompletionSource<bool>();
+                Dispatcher.UIThread.Post(() =>
+                {
+                    MailProxyDialog ErstelleMailDlg()
+                    {
+                        var m = new MailProxyDialog(dbR.KundenEmail.Trim(), betreff, text, fertigPdf, zielDatei, ErmittleSperrendenProzess);
+                        m.Closed += (_, _) => tcsKette.TrySetResult(m.WurdeGesendet);
+                        return m;
+                    }
+
+                    ValidierungsDialog ErstelleValDlg()
+                    {
+                        var v = new ValidierungsDialog(fertigPdf, ErstelleMailDlg);
+                        v.Closed += (_, _) => { if (!v.IstValidiert) tcsKette.TrySetResult(false); };
+                        return v;
+                    }
+
+                    if (File.Exists(zielDatei))
+                    {
+                        var u = new UeberschreibenDialog(zielDatei, ErmittleSperrendenProzess, ErstelleValDlg);
+                        u.Closed += (_, _) => { if (!u.SollUeberschreiben) tcsKette.TrySetResult(false); };
+                        ZeigeDialogVorPdc(u);
+                    }
+                    else
+                    {
+                        ZeigeDialogVorPdc(ErstelleValDlg());
+                    }
+                });
+                tcsKette.Task.GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
@@ -2096,7 +2111,7 @@ public class UeberschreibenDialog : Window
         }
     }
 
-    public UeberschreibenDialog(string zielPfad, Func<string, string>? _ = null)
+    public UeberschreibenDialog(string zielPfad, Func<string, string>? _ = null, Func<Window>? naechsterDialog = null)
     {
         Title = "Rechnung bereits im Archiv vorhanden";
         Width = 640;
@@ -2172,7 +2187,7 @@ public class UeberschreibenDialog : Window
             Content = "Ja, \u00FCberschreiben",
             Padding = new Thickness(16, 8)
         };
-        btnJa.Click += (_, _) => { SollUeberschreiben = true; Close(); };
+        btnJa.Click += (_, _) => { SollUeberschreiben = true; var next = naechsterDialog?.Invoke(); if (next != null) Program.WechsleModalZu(this, next); else Close(); };
 
         var btnNein = new Button
         {
@@ -2263,7 +2278,7 @@ public class ValidierungsDialog : Window
     private readonly DispatcherTimer _spinTimer;
     private double _winkel;
 
-    public ValidierungsDialog(string pdfPfad)
+    public ValidierungsDialog(string pdfPfad, Func<Window>? naechsterDialog = null)
     {
         Title = "XRechnung-Validierung";
         Width = 620;
@@ -2357,7 +2372,7 @@ public class ValidierungsDialog : Window
             var (ok, errs) = await Task.Run(() => XRechnungValidatorClient.ValidierePdfAsync(pdfPfad));
             _spinTimer.Stop();
 
-            if (ok) { IstValidiert = true; Close(); return; }
+            if (ok) { IstValidiert = true; var next = naechsterDialog?.Invoke(); if (next != null) Program.WechsleModalZu(this, next); else Close(); return; }
 
             header.Background = new SolidColorBrush(Color.FromRgb(198, 40, 40));
             ((TextBlock)header.Child!).Text = "XRechnung-Validierung fehlgeschlagen";
