@@ -1,103 +1,3 @@
-=== FILE: hook32\Program.cs ===
-using System.Diagnostics;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Windows.Forms;
-
-namespace xrechnung.hook32;
-
-internal static class Hook32Main
-{
-    private delegate IntPtr CbtProc(int nCode, IntPtr wParam, IntPtr lParam);
-    private static CbtProc? _cbtProc;
-    private static IntPtr _hook = IntPtr.Zero;
-
-    [DllImport("user32.dll")] private static extern IntPtr SetWindowsHookEx(int idHook, CbtProc lpfn, IntPtr hMod, uint dwThreadId);
-    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
-    [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr hhk);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
-    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? lpModuleName);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr OpenEvent(uint dwDesiredAccess, bool bInheritHandle, string lpName);
-    [DllImport("kernel32.dll")] private static extern uint WaitForSingleObject(IntPtr hHandle, uint dwMilliseconds);
-    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr hObject);
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct CREATESTRUCT
-    {
-        public IntPtr lpCreateParams, hInstance, hMenu, hwndParent;
-        public int cy, cx, y, x, style;
-        public IntPtr lpszName, lpszClass;
-        public uint dwExStyle;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct CBT_CREATEWND
-    {
-        public IntPtr lpcs;
-        public IntPtr hwndInsertAfter;
-    }
-
-    private static bool IstBlockAktiv()
-    {
-        IntPtr ev = OpenEvent(0x00100000, false, @"Local\XRechnungBlockOutlookCreate");
-        if (ev == IntPtr.Zero) return false;
-        uint res = WaitForSingleObject(ev, 0);
-        CloseHandle(ev);
-        return res == 0;
-    }
-
-    [STAThread]
-    public static void Main(string[] args)
-    {
-        int parentPid = args.Length > 0 && int.TryParse(args[0], out int p) ? p : 0;
-        _cbtProc = (nCode, wParam, lParam) =>
-        {
-            if (nCode == 3 && IstBlockAktiv()) // HCBT_CREATEWND = 3 (synchron in CreateWindowEx!)
-            {
-                var cls = new StringBuilder(64);
-                GetClassName(wParam, cls, cls.Capacity);
-                if (cls.ToString().Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase))
-                {
-                    var cbt = Marshal.PtrToStructure<CBT_CREATEWND>(lParam);
-                    var cs = Marshal.PtrToStructure<CREATESTRUCT>(cbt.lpcs);
-                    string titel = cs.lpszName != IntPtr.Zero ? (Marshal.PtrToStringUni(cs.lpszName) ?? "") : "";
-                    if (!titel.Contains("Microsoft Outlook", StringComparison.OrdinalIgnoreCase))
-                        return (IntPtr)1; // Bricht CreateWindowEx in Outlook 2007 sofort ab -> 0ms Flash!
-                }
-            }
-            return CallNextHookEx(_hook, nCode, wParam, lParam);
-        };
-
-        using var cur = Process.GetCurrentProcess();
-        _hook = SetWindowsHookEx(5, _cbtProc, GetModuleHandle(cur.MainModule?.ModuleName), 0); // WH_CBT = 5
-
-        if (parentPid > 0)
-        {
-            _ = Task.Run(() =>
-            {
-                try { Process.GetProcessById(parentPid).WaitForExit(); } catch { }
-                Application.Exit();
-            });
-        }
-
-        Application.Run();
-        if (_hook != IntPtr.Zero) UnhookWindowsHookEx(_hook);
-    }
-}
-=== FILE: hook32\xrechnung-hook32.csproj ===
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWindowsForms>true</UseWindowsForms>
-    <PlatformTarget>x86</PlatformTarget>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <OutputPath>..\bin\</OutputPath>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-  </PropertyGroup>
-</Project>
 === FILE: src\Models.cs ===
 namespace xrechnung;
 
@@ -470,16 +370,8 @@ internal static class Program
     private static readonly string _logPfad = ErmittleLogPfad();
     private static SynchronizationContext? _uiCtx;
     private static string _connStr = "DSN=remote_ads;";
-    private static string _pdfAusgabeOrdner = "";
+    private static string _pdfAusgabeOrdner = @"C:\scan";
     private static long _outlookBlockBisTicks;
-    private static readonly EventWaitHandle _outlookBlockEvent = new(false, EventResetMode.ManualReset, @"Local\XRechnungBlockOutlookCreate");
-    private static void SetzeOutlookBlock(int sekunden)
-    {
-        if (sekunden <= 0) { SetzeOutlookBlock(0); _outlookBlockEvent.Reset(); return; }
-        long bis = DateTime.UtcNow.AddSeconds(sekunden).Ticks;
-        if (bis > Interlocked.Read(ref _outlookBlockBisTicks)) Interlocked.Exchange(ref _outlookBlockBisTicks, bis);
-        _outlookBlockEvent.Set();
-    }
 
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
@@ -494,10 +386,23 @@ internal static class Program
     [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-    private delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
-    private static WinEventDelegate? _winEventProc;
-    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmodWinEventProc, WinEventDelegate lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
-    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmStartSession(out uint pSessionHandle, int dwSessionFlags, string strSessionKey);
+    [DllImport("rstrtmgr.dll")] private static extern int RmEndSession(uint pSessionHandle);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmRegisterResources(uint pSessionHandle, uint nFiles, string[] rgsFilenames, uint nApplications, IntPtr rgApplications, uint nServices, string[]? rgsServiceNames);
+    [DllImport("rstrtmgr.dll")] private static extern int RmGetList(uint dwSessionHandle, out uint pnProcInfoNeeded, ref uint pnProcInfo, [In, Out] RM_PROCESS_INFO[]? rgAffectedApps, ref uint lpdwRebootReasons);
+    [StructLayout(LayoutKind.Sequential)] private struct RM_UNIQUE_PROCESS { public int dwProcessId; public System.Runtime.InteropServices.ComTypes.FILETIME ProcessStartTime; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct RM_PROCESS_INFO
+    {
+        public RM_UNIQUE_PROCESS Process;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string strAppName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string strServiceShortName;
+        public int ApplicationType;
+        public uint AppStatus;
+        public uint TSSessionId;
+        [MarshalAs(UnmanagedType.Bool)] public bool bRestartable;
+    }
 
     [STAThread]
     public static void Main(string[] args)
@@ -586,11 +491,7 @@ internal static class Program
             bool bereit = false;
             for (int i = 0; i < 60; i++)
             {
-                try
-                {
-                    using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.Read);
-                    if (fs.Length > 1024) { bereit = true; break; }
-                }
+                try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.Read); if (fs.Length > 1024) { bereit = true; break; } }
                 catch { }
                 Thread.Sleep(100);
             }
@@ -604,7 +505,7 @@ internal static class Program
             if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) return;
 
             verarbeitet = true;
-            SetzeOutlookBlock(15);
+            Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
             Log($"Verarbeite Rechnung '{pdfDaten.RechnungsNummer}' aus '{Path.GetFileName(pfad)}'.");
 
             var repo = new PdC54AdsRepository(_connStr);
@@ -625,7 +526,8 @@ internal static class Program
 
             string saubereRgNr = string.Concat(dbR.RechnungsNummer.Split(Path.GetInvalidFileNameChars())).Trim();
             string zielName = string.IsNullOrWhiteSpace(saubereRgNr) ? Path.GetFileName(pfad) : $"{saubereRgNr}.pdf";
-            string zielOrdner = !string.IsNullOrWhiteSpace(_pdfAusgabeOrdner) ? _pdfAusgabeOrdner : (Path.GetDirectoryName(pfad) ?? tempDir);
+            string basisOrdner = !string.IsNullOrWhiteSpace(_pdfAusgabeOrdner) ? _pdfAusgabeOrdner.TrimEnd('\\') : @"C:\scan";
+            string zielOrdner = Path.Combine(basisOrdner, $"{dbR.RechnungsDatum:yyyy}", $"{dbR.RechnungsDatum:MM}", "AR");
             string zielDatei = Path.Combine(zielOrdner, zielName);
 
             byte[] xmlBytes = PdfRechnungsService.ErzeugeXRechnungBytes(dbR, pdfDaten);
@@ -704,7 +606,7 @@ internal static class Program
                     {
                         using var p = Process.GetProcessById((int)pid);
                         if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase))
-                            SetzeOutlookBlock(15);
+                            Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
                     }
                     catch { }
                 }
@@ -718,7 +620,7 @@ internal static class Program
         while (true)
         {
             Thread.Sleep(150);
-            if (DateTime.UtcNow.Ticks >= Interlocked.Read(ref _outlookBlockBisTicks)) { _outlookBlockEvent.Reset(); continue; }
+            if (DateTime.UtcNow.Ticks >= Interlocked.Read(ref _outlookBlockBisTicks)) continue;
             EnumWindows((hWnd, _) =>
             {
                 if (!IsWindowVisible(hWnd)) return true;
@@ -737,7 +639,7 @@ internal static class Program
 
     public static void SendeMailUeberOutlook(string an, string betreff, string body, string anhangPfad)
     {
-        SetzeOutlookBlock(0);
+        Interlocked.Exchange(ref _outlookBlockBisTicks, 0);
         Type? t = Type.GetTypeFromProgID("Outlook.Application");
         if (t == null) throw new InvalidOperationException("Microsoft Outlook ist nicht installiert.");
         dynamic app = Activator.CreateInstance(t)!;
@@ -777,8 +679,27 @@ internal static class Program
 
     private static string ErmittleSperre(string pfad)
     {
+        if (!File.Exists(pfad)) return "";
         try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return ""; }
-        catch { return "Datei in anderem Programm geöffnet"; }
+        catch { string app = ErmittleProzessViaRestartManager(pfad); return string.IsNullOrWhiteSpace(app) ? "anderes Programm" : app; }
+    }
+
+    private static string ErmittleProzessViaRestartManager(string pfad)
+    {
+        if (RmStartSession(out uint session, 0, Guid.NewGuid().ToString("N")) != 0) return "";
+        try
+        {
+            if (RmRegisterResources(session, 1, [pfad], 0, IntPtr.Zero, 0, null) != 0) return "";
+            uint needed = 0, count = 0, reasons = 0;
+            if (RmGetList(session, out needed, ref count, null, ref reasons) == 234 && needed > 0)
+            {
+                var infos = new RM_PROCESS_INFO[needed]; count = needed;
+                if (RmGetList(session, out needed, ref count, infos, ref reasons) == 0 && count > 0) return infos[0].strAppName;
+            }
+        }
+        catch { }
+        finally { RmEndSession(session); }
+        return "";
     }
 }
 === FILE: src\WorkflowDialogs.cs ===
@@ -893,7 +814,7 @@ public class UeberschreibenDialog : Form
             string sperre = ermittleSperre?.Invoke(zielPfad) ?? "";
             if (!string.IsNullOrEmpty(sperre))
             {
-                lblWarn.Text = $"Datei ist gesperrt ({sperre}). Bitte schließen und erneut versuchen.";
+                lblWarn.Text = $"Datei ist gesperrt durch '{sperre}'. Bitte schließen und erneut versuchen.";
                 lblWarn.Visible = true;
                 return;
             }
@@ -927,15 +848,7 @@ public class ValidierungsDialog : Form
 
         var rahmen = new Panel { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, BackColor = Color.White };
         var header = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = Color.FromArgb(43, 87, 154) };
-        var lblHeader = new Label
-        {
-            Text = "XRechnung-Validierung",
-            ForeColor = Color.White,
-            Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(14, 0, 14, 0)
-        };
+        var lblHeader = new Label { Text = "XRechnung-Validierung", ForeColor = Color.White, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(14, 0, 14, 0) };
         header.Controls.Add(lblHeader);
 
         var spinner = new PictureBox { Width = 54, Height = 54, Left = 243, Top = 82, BackColor = Color.White };
@@ -947,22 +860,7 @@ public class ValidierungsDialog : Form
         };
 
         var lblStatus = new Label { Left = 20, Top = 148, Width = 498, Height = 28, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 10f), Text = "XRechnung wird geprüft..." };
-        var txtFehler = new TextBox
-        {
-            Left = 18,
-            Top = 58,
-            Width = 502,
-            Height = 192,
-            Multiline = true,
-            ReadOnly = true,
-            ScrollBars = ScrollBars.Vertical,
-            BorderStyle = BorderStyle.FixedSingle,
-            BackColor = Color.FromArgb(255, 245, 245),
-            ForeColor = Color.FromArgb(140, 20, 20),
-            Font = new Font("Segoe UI", 9.5f),
-            Visible = false
-        };
-
+        var txtFehler = new TextBox { Left = 18, Top = 58, Width = 502, Height = 192, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle, BackColor = Color.FromArgb(255, 245, 245), ForeColor = Color.FromArgb(140, 20, 20), Font = new Font("Segoe UI", 9.5f), Visible = false };
         var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(245, 247, 250) };
         var btnAbbruch = new Button { Text = "Abbruch", Width = 104, Height = 32, Left = 416, Top = 10, Enabled = false, DialogResult = DialogResult.Cancel };
         footer.Controls.Add(btnAbbruch);
@@ -1032,14 +930,21 @@ public class MailProxyDialog : Form
 
         btnSenden.Click += (_, _) =>
         {
-            if (File.Exists(zielPfad))
+            string sperre = ermittleSperre?.Invoke(zielPfad) ?? "";
+            if (!string.IsNullOrEmpty(sperre)) { _lblWarn.Text = $"Zieldatei ist gesperrt durch '{sperre}'. Bitte schließen und erneut senden."; _lblWarn.Visible = true; return; }
+            try
             {
-                string sperre = ermittleSperre?.Invoke(zielPfad) ?? "";
-                if (!string.IsNullOrEmpty(sperre)) { _lblWarn.Text = $"Zieldatei ist gesperrt ({sperre}). Bitte schließen und erneut senden."; _lblWarn.Visible = true; return; }
+                string? dir = Path.GetDirectoryName(zielPfad);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.Copy(anhangPfad, zielPfad, true);
             }
-            string? dir = Path.GetDirectoryName(zielPfad);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.Copy(anhangPfad, zielPfad, true);
+            catch (IOException)
+            {
+                string app = ermittleSperre?.Invoke(zielPfad) ?? "ein anderes Programm";
+                _lblWarn.Text = $"Zieldatei ist gesperrt durch '{app}'. Bitte schließen und erneut senden.";
+                _lblWarn.Visible = true;
+                return;
+            }
             Program.SendeMailUeberOutlook(_txtAn.Text.Trim(), _txtBetreff.Text.Trim(), _txtBody.Text, zielPfad);
             WurdeGesendet = true;
             DialogResult = DialogResult.OK;
