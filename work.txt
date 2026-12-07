@@ -1,0 +1,19 @@
+=== WORK.TXT - Projektstand xrechnung (Stand: 2026-12-07 17:42) ===
+
+AKTUELLER STAND:
+- Git-Basis in xrechnung: cf927bf (sauber ohne EnableWindow-Locks)
+- WorkflowDialogs.cs: Doppelte Klassen ab Zeile 253 bereinigt
+- Zielverzeichnis Ausgabe-PDF: C:\scan\<yyyy>\<MM>\AR\<Rechnungsnummer>.pdf
+- Datenbank: DSN=remote_ads; (64-Bit ODBC, AnyCPU + Prefer32Bit=false)
+
+VERBINDLICHE ARCHITEKTUR-REGELN:
+1. NIEMALS EnableWindow(false) auf fremde Prozesse (PdC / Druckvorschau) verwenden!
+2. Sperrpruefung (Datei geoeffnet) MUSS allgemein ueber den vollen Dateipfad (Windows Restart Manager RmGetList fuer ALLE Prozesse + FileShare.None) erfolgen - keine Sonderbehandlung einzelner Programme (kein SumatraPDF-Titel-Hack, kein Fehlalarm bei gleichnamigen Dateien in anderen Ordnern).
+3. Sperrpruefung greift an zwei Stellen:
+   - Nach Klick auf 'Ja' im UeberschreibenDialog
+   - Nach Klick auf 'Senden' im MailProxyDialog (inkl. IOException-Schutz)
+4. Immer komplette .cs-Dateien schreiben statt fragiler Teil-Ersetzungen.
+
+NAECHSTE SCHRITTE:
+1. Program.cs (Teil 2 & 3) mit allgemeinem RmGetList (alle geoeffneten Instanzen kommagetrennt) + Pfad C:\scan\yyyy\mm\AR\ vervollstaendigen.
+2. End-to-End-Test: PdC -> Validierung -> Mail-Versand -> C:\scan\yyyy\mm\AR\.
