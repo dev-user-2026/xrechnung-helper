@@ -370,7 +370,7 @@ internal static class Program
     private static readonly string _logPfad = ErmittleLogPfad();
     private static SynchronizationContext? _uiCtx;
     private static string _connStr = "DSN=remote_ads;";
-    private static string _pdfAusgabeOrdner = "";
+    private static string _pdfAusgabeOrdner = @"C:\scan";
     private static long _outlookBlockBisTicks;
     private static IntPtr _letzteVorschauHwnd;
     private static IntPtr _letztesPdcHauptHwnd;
@@ -396,6 +396,23 @@ internal static class Program
     [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmStartSession(out uint pSessionHandle, int dwSessionFlags, string strSessionKey);
+    [DllImport("rstrtmgr.dll")] private static extern int RmEndSession(uint pSessionHandle);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmRegisterResources(uint pSessionHandle, uint nFiles, string[] rgsFilenames, uint nApplications, IntPtr rgApplications, uint nServices, string[]? rgsServiceNames);
+    [DllImport("rstrtmgr.dll")] private static extern int RmGetList(uint dwSessionHandle, out uint pnProcInfoNeeded, ref uint pnProcInfo, [In, Out] RM_PROCESS_INFO[]? rgAffectedApps, ref uint lpdwRebootReasons);
+    [StructLayout(LayoutKind.Sequential)] private struct RM_UNIQUE_PROCESS { public int dwProcessId; public System.Runtime.InteropServices.ComTypes.FILETIME ProcessStartTime; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct RM_PROCESS_INFO
+    {
+        public RM_UNIQUE_PROCESS Process;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string strAppName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string strServiceShortName;
+        public int ApplicationType;
+        public uint AppStatus;
+        public uint TSSessionId;
+        [MarshalAs(UnmanagedType.Bool)] public bool bRestartable;
+    }
 
     private static IntPtr SetOwnerHandle(IntPtr hWnd, IntPtr owner) =>
         IntPtr.Size == 8 ? SetWindowLongPtr64(hWnd, -8, owner) : SetWindowLong32(hWnd, -8, owner);
@@ -522,7 +539,8 @@ internal static class Program
 
             string saubereRgNr = string.Concat(dbR.RechnungsNummer.Split(Path.GetInvalidFileNameChars())).Trim();
             string zielName = string.IsNullOrWhiteSpace(saubereRgNr) ? Path.GetFileName(pfad) : $"{saubereRgNr}.pdf";
-            string basisOrdner = !string.IsNullOrWhiteSpace(_pdfAusgabeOrdner) ? _pdfAusgabeOrdner.TrimEnd('\\') : @"C:\scan"; string zielOrdner = Path.Combine(basisOrdner, $"{dbR.RechnungsDatum:yyyy}", $"{dbR.RechnungsDatum:MM}", "AR");
+            string basisOrdner = !string.IsNullOrWhiteSpace(_pdfAusgabeOrdner) ? _pdfAusgabeOrdner.TrimEnd('\\') : @"C:\scan";
+            string zielOrdner = Path.Combine(basisOrdner, $"{dbR.RechnungsDatum:yyyy}", $"{dbR.RechnungsDatum:MM}", "AR");
             string zielDatei = Path.Combine(zielOrdner, zielName);
 
             byte[] xmlBytes = PdfRechnungsService.ErzeugeXRechnungBytes(dbR, pdfDaten);
@@ -589,8 +607,6 @@ internal static class Program
     {
         IntPtr vorschauHwnd = (_letzteVorschauHwnd != IntPtr.Zero && IsWindow(_letzteVorschauHwnd)) ? _letzteVorschauHwnd : IntPtr.Zero;
         var allePdc = SammlePdcFenster();
-        Log($"ZeigeUeberPdc: vorschau={vorschauHwnd}, haupt={_letztesPdcHauptHwnd}, pid={_letztePdcPid}, gesperrt={allePdc.Count}");
-
         var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
         int cx = wa.Left + wa.Width / 2, cy = wa.Top + wa.Height / 2;
         if (vorschauHwnd != IntPtr.Zero && GetWindowRect(vorschauHwnd, out RECT r) && (r.Right - r.Left) > 200)
@@ -622,10 +638,12 @@ internal static class Program
         }
         finally
         {
-            foreach (var h in allePdc) if (IsWindow(h)) EnableWindow(h, true);
-            if (vorschauHwnd != IntPtr.Zero && IsWindow(vorschauHwnd)) SetForegroundWindow(vorschauHwnd);
+            foreach (var h in allePdc) EnableWindow(h, true);
+            foreach (var h in SammlePdcFenster()) EnableWindow(h, true);
+            if (vorschauHwnd != IntPtr.Zero) SetForegroundWindow(vorschauHwnd);
         }
     }
+
     private static void UeberwachePdcKlicks()
     {
         bool warUnten = false;
@@ -707,8 +725,38 @@ internal static class Program
 
     private static string ErmittleSperre(string pfad)
     {
-        try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return ""; }
-        catch { return "Datei in anderem Programm geöffnet"; }
+        if (!File.Exists(pfad)) return "";
+        try
+        {
+            using var fs = new FileStream(pfad, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return "";
+        }
+        catch
+        {
+            string app = ErmittleProzessViaRestartManager(pfad);
+            return string.IsNullOrWhiteSpace(app) ? "anderes Programm" : app;
+        }
+    }
+
+    private static string ErmittleProzessViaRestartManager(string pfad)
+    {
+        if (RmStartSession(out uint session, 0, Guid.NewGuid().ToString("N")) != 0) return "";
+        try
+        {
+            if (RmRegisterResources(session, 1, [pfad], 0, IntPtr.Zero, 0, null) != 0) return "";
+            uint needed = 0, count = 0, reasons = 0;
+            int res = RmGetList(session, out needed, ref count, null, ref reasons);
+            if (res == 234 && needed > 0)
+            {
+                var infos = new RM_PROCESS_INFO[needed];
+                count = needed;
+                if (RmGetList(session, out needed, ref count, infos, ref reasons) == 0 && count > 0)
+                    return infos[0].strAppName;
+            }
+        }
+        catch { }
+        finally { RmEndSession(session); }
+        return "";
     }
 }
 === FILE: src\WorkflowDialogs.cs ===
