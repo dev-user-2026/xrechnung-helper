@@ -372,18 +372,15 @@ internal static class Program
     private static string _connStr = "DSN=remote_ads;";
     private static string _pdfAusgabeOrdner = "";
     private static long _outlookBlockBisTicks;
-    private static readonly EventWaitHandle _outlookBlockEvent = new(false, EventResetMode.ManualReset, @"Local\XRechnungBlockOutlookCreate");
-    private static void SetzeOutlookBlock(int sekunden)
-    {
-        if (sekunden <= 0) { SetzeOutlookBlock(0); _outlookBlockEvent.Reset(); return; }
-        long bis = DateTime.UtcNow.AddSeconds(sekunden).Ticks;
-        if (bis > Interlocked.Read(ref _outlookBlockBisTicks)) Interlocked.Exchange(ref _outlookBlockBisTicks, bis);
-        _outlookBlockEvent.Set();
-    }
+    private static IntPtr _letzteVorschauHwnd;
+    private static IntPtr _letztesPdcHauptHwnd;
+    private static uint _letztePdcPid;
 
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
@@ -391,13 +388,17 @@ internal static class Program
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point pt);
+    [DllImport("user32.dll")] private static extern bool EnableWindow(IntPtr hWnd, bool bEnable);
+    [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr")] private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLong")] private static extern IntPtr SetWindowLong32(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
     [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-    private delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
-    private static WinEventDelegate? _winEventProc;
-    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmodWinEventProc, WinEventDelegate lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
-    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    private static IntPtr SetOwnerHandle(IntPtr hWnd, IntPtr owner) =>
+        IntPtr.Size == 8 ? SetWindowLongPtr64(hWnd, -8, owner) : SetWindowLong32(hWnd, -8, owner);
 
     [STAThread]
     public static void Main(string[] args)
@@ -486,11 +487,7 @@ internal static class Program
             bool bereit = false;
             for (int i = 0; i < 60; i++)
             {
-                try
-                {
-                    using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.Read);
-                    if (fs.Length > 1024) { bereit = true; break; }
-                }
+                try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.Read); if (fs.Length > 1024) { bereit = true; break; } }
                 catch { }
                 Thread.Sleep(100);
             }
@@ -504,7 +501,7 @@ internal static class Program
             if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) return;
 
             verarbeitet = true;
-            SetzeOutlookBlock(15);
+            Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
             Log($"Verarbeite Rechnung '{pdfDaten.RechnungsNummer}' aus '{Path.GetFileName(pfad)}'.");
 
             var repo = new PdC54AdsRepository(_connStr);
@@ -570,43 +567,101 @@ internal static class Program
         done.Wait();
     }
 
+    private static List<IntPtr> SammlePdcFenster()
+    {
+        var set = new HashSet<IntPtr>();
+        if (_letzteVorschauHwnd != IntPtr.Zero && IsWindow(_letzteVorschauHwnd)) set.Add(_letzteVorschauHwnd);
+        if (_letztesPdcHauptHwnd != IntPtr.Zero && IsWindow(_letztesPdcHauptHwnd)) set.Add(_letztesPdcHauptHwnd);
+        if (_letztePdcPid != 0)
+        {
+            EnumWindows((hWnd, _) =>
+            {
+                if (!IsWindowVisible(hWnd)) return true;
+                GetWindowThreadProcessId(hWnd, out uint pid);
+                if (pid == _letztePdcPid) set.Add(hWnd);
+                return true;
+            }, IntPtr.Zero);
+        }
+        return set.ToList();
+    }
+
     private static DialogResult ZeigeUeberPdc(Form dlg)
     {
-        IntPtr pdcHwnd = FindePdcFenster();
+        IntPtr vorschauHwnd = (_letzteVorschauHwnd != IntPtr.Zero && IsWindow(_letzteVorschauHwnd)) ? _letzteVorschauHwnd : IntPtr.Zero;
+        var allePdc = SammlePdcFenster();
+        Log($"ZeigeUeberPdc: vorschau={vorschauHwnd}, haupt={_letztesPdcHauptHwnd}, pid={_letztePdcPid}, gesperrt={allePdc.Count}");
+
         var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
         int cx = wa.Left + wa.Width / 2, cy = wa.Top + wa.Height / 2;
-        if (pdcHwnd != IntPtr.Zero && GetWindowRect(pdcHwnd, out RECT r) && (r.Right - r.Left) > 200)
+        if (vorschauHwnd != IntPtr.Zero && GetWindowRect(vorschauHwnd, out RECT r) && (r.Right - r.Left) > 200)
         { cx = (r.Left + r.Right) / 2; cy = (r.Top + r.Bottom) / 2; }
         var pos = new Point(Math.Max(20, cx - dlg.Width / 2), Math.Max(20, cy - dlg.Height / 2));
 
-        dlg.StartPosition = FormStartPosition.Manual;
-        dlg.Load += (_, _) => dlg.Location = pos;
-        dlg.Shown += (_, _) => { dlg.Location = pos; SetForegroundWindow(dlg.Handle); dlg.Activate(); };
-        var res = dlg.ShowDialog();
-        if (pdcHwnd != IntPtr.Zero) SetForegroundWindow(pdcHwnd);
-        return res;
-    }
+        uint pdcTid = vorschauHwnd != IntPtr.Zero ? GetWindowThreadProcessId(vorschauHwnd, out _) : 0;
+        uint myTid = GetCurrentThreadId();
 
+        dlg.StartPosition = FormStartPosition.Manual;
+        dlg.Load += (_, _) =>
+        {
+            dlg.Location = pos;
+            if (vorschauHwnd != IntPtr.Zero) SetOwnerHandle(dlg.Handle, vorschauHwnd);
+        };
+        dlg.Shown += (_, _) =>
+        {
+            dlg.Location = pos;
+            if (pdcTid != 0 && pdcTid != myTid) AttachThreadInput(myTid, pdcTid, true);
+            SetForegroundWindow(dlg.Handle);
+            dlg.Activate();
+            if (pdcTid != 0 && pdcTid != myTid) AttachThreadInput(myTid, pdcTid, false);
+        };
+
+        foreach (var h in allePdc) EnableWindow(h, false);
+        try
+        {
+            return dlg.ShowDialog();
+        }
+        finally
+        {
+            foreach (var h in allePdc) if (IsWindow(h)) EnableWindow(h, true);
+            if (vorschauHwnd != IntPtr.Zero && IsWindow(vorschauHwnd)) SetForegroundWindow(vorschauHwnd);
+        }
+    }
     private static void UeberwachePdcKlicks()
     {
         bool warUnten = false;
+        uint myPid = (uint)Environment.ProcessId;
         while (true)
         {
-            Thread.Sleep(25);
+            Thread.Sleep(15);
             bool unten = (GetAsyncKeyState(0x01) & 0x8000) != 0;
             if (unten && !warUnten)
             {
                 IntPtr h = WindowFromPoint(Cursor.Position);
                 if (h != IntPtr.Zero)
                 {
-                    GetWindowThreadProcessId(h, out uint pid);
-                    try
+                    IntPtr root = GetAncestor(h, 2);
+                    if (root == IntPtr.Zero) root = h;
+                    GetWindowThreadProcessId(root, out uint pid);
+                    if (pid != 0 && pid != myPid)
                     {
-                        using var p = Process.GetProcessById((int)pid);
-                        if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase))
-                            SetzeOutlookBlock(15);
+                        try
+                        {
+                            using var p = Process.GetProcessById((int)pid);
+                            if (!p.ProcessName.Equals("OUTLOOK", StringComparison.OrdinalIgnoreCase) &&
+                                !p.ProcessName.Equals("explorer", StringComparison.OrdinalIgnoreCase))
+                            {
+                                IntPtr owner = GetWindow(root, 4);
+                                while (owner != IntPtr.Zero && GetWindow(owner, 4) != IntPtr.Zero)
+                                    owner = GetWindow(owner, 4);
+
+                                _letzteVorschauHwnd = root;
+                                _letztesPdcHauptHwnd = owner;
+                                _letztePdcPid = pid;
+                                Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(12).Ticks);
+                            }
+                        }
+                        catch { }
                     }
-                    catch { }
                 }
             }
             warUnten = unten;
@@ -618,7 +673,7 @@ internal static class Program
         while (true)
         {
             Thread.Sleep(150);
-            if (DateTime.UtcNow.Ticks >= Interlocked.Read(ref _outlookBlockBisTicks)) { _outlookBlockEvent.Reset(); continue; }
+            if (DateTime.UtcNow.Ticks >= Interlocked.Read(ref _outlookBlockBisTicks)) continue;
             EnumWindows((hWnd, _) =>
             {
                 if (!IsWindowVisible(hWnd)) return true;
@@ -637,7 +692,7 @@ internal static class Program
 
     public static void SendeMailUeberOutlook(string an, string betreff, string body, string anhangPfad)
     {
-        SetzeOutlookBlock(0);
+        Interlocked.Exchange(ref _outlookBlockBisTicks, 0);
         Type? t = Type.GetTypeFromProgID("Outlook.Application");
         if (t == null) throw new InvalidOperationException("Microsoft Outlook ist nicht installiert.");
         dynamic app = Activator.CreateInstance(t)!;
@@ -648,31 +703,6 @@ internal static class Program
         if (!string.IsNullOrWhiteSpace(anhangPfad) && File.Exists(anhangPfad))
             mail.Attachments.Add(anhangPfad);
         mail.Send();
-    }
-
-    private static IntPtr FindePdcFenster()
-    {
-        var pids = Process.GetProcesses().Where(p => p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase)).Select(p => (uint)p.Id).ToHashSet();
-        if (pids.Count == 0) return IntPtr.Zero;
-        IntPtr vorschau = IntPtr.Zero, fallback = IntPtr.Zero;
-        EnumWindows((hWnd, _) =>
-        {
-            if (!IsWindowVisible(hWnd) || GetWindow(hWnd, 4) != IntPtr.Zero) return true;
-            GetWindowThreadProcessId(hWnd, out uint pid);
-            if (pids.Contains(pid) && GetWindowRect(hWnd, out RECT r) && (r.Right - r.Left) >= 500 && (r.Bottom - r.Top) >= 350)
-            {
-                var sb = new StringBuilder(256);
-                GetWindowText(hWnd, sb, sb.Capacity);
-                string tit = sb.ToString();
-                if (!string.IsNullOrWhiteSpace(tit))
-                {
-                    if (tit.Contains("Vorschau", StringComparison.OrdinalIgnoreCase) || tit.Contains("Preview", StringComparison.OrdinalIgnoreCase)) { vorschau = hWnd; return false; }
-                    if (fallback == IntPtr.Zero) fallback = hWnd;
-                }
-            }
-            return true;
-        }, IntPtr.Zero);
-        return vorschau != IntPtr.Zero ? vorschau : fallback;
     }
 
     private static string ErmittleSperre(string pfad)
