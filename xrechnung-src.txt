@@ -380,6 +380,7 @@ internal static class Program
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point pt);
@@ -569,6 +570,8 @@ internal static class Program
         done.Wait();
     }
 
+    private sealed class Win32Owner(IntPtr handle) : IWin32Window { public IntPtr Handle => handle; }
+
     private static DialogResult ZeigeUeberPdc(Form dlg)
     {
         IntPtr pdcHwnd = FindePdcFenster();
@@ -580,8 +583,18 @@ internal static class Program
 
         dlg.StartPosition = FormStartPosition.Manual;
         dlg.Load += (_, _) => dlg.Location = pos;
-        dlg.Shown += (_, _) => { dlg.Location = pos; SetForegroundWindow(dlg.Handle); dlg.Activate(); };
-        var res = dlg.ShowDialog();
+        dlg.Shown += async (_, _) =>
+        {
+            for (int i = 0; i < 6 && !dlg.IsDisposed && dlg.Visible; i++)
+            {
+                dlg.Location = pos;
+                BringWindowToTop(dlg.Handle);
+                SetForegroundWindow(dlg.Handle);
+                dlg.Activate();
+                await Task.Delay(150);
+            }
+        };
+        var res = pdcHwnd != IntPtr.Zero ? dlg.ShowDialog(new Win32Owner(pdcHwnd)) : dlg.ShowDialog();
         if (pdcHwnd != IntPtr.Zero) SetForegroundWindow(pdcHwnd);
         return res;
     }
