@@ -477,18 +477,44 @@ public static partial class PdfRechnungsService
         string extNs = U("www.aiim.org", "pdfa/ns/extension") + "#";
         string schNs = U("www.aiim.org", "pdfa/ns/schema") + "#";
         string prpNs = U("www.aiim.org", "pdfa/ns/property") + "#";
+        string typNs = U("www.aiim.org", "pdfa/ns/type") + "#";
+        string fldNs = U("www.aiim.org", "pdfa/ns/field") + "#";
         string fxNs = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";
-        return "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"" + rdfNs + "\">" +
-            "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"" + idNs + "\" xmlns:fx=\"" + fxNs + "\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\">" +
-            "<pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance>" +
-            "<fx:DocumentType>INVOICE</fx:DocumentType><fx:DocumentFileName>factur-x.xml</fx:DocumentFileName><fx:Version>1.0</fx:Version><fx:ConformanceLevel>XRECHNUNG</fx:ConformanceLevel>" +
-            "<pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\">" +
-            "<pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema><pdfaSchema:namespaceURI>" + fxNs + "</pdfaSchema:namespaceURI><pdfaSchema:prefix>fx</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq>" +
-            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentFileName</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>name of the embedded XML invoice file</pdfaProperty:description></rdf:li>" +
-            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentType</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>INVOICE</pdfaProperty:description></rdf:li>" +
-            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>Version</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The actual version of the ZUGFeRD data</pdfaProperty:description></rdf:li>" +
-            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>ConformanceLevel</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The conformance level of the ZUGFeRD data</pdfaProperty:description></rdf:li>" +
-            "</rdf:Seq></pdfaSchema:property></rdf:li></rdf:Bag></pdfaExtension:schemas></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>";
+        return "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n" +
+            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n" +
+            "  <rdf:RDF xmlns:rdf=\"" + rdfNs + "\">\n" +
+            "    <rdf:Description rdf:about=\"\" xmlns:pdfaid=\"" + idNs + "\">\n" +
+            "      <pdfaid:part>3</pdfaid:part>\n" +
+            "      <pdfaid:conformance>B</pdfaid:conformance>\n" +
+            "    </rdf:Description>\n" +
+            "    <rdf:Description rdf:about=\"\" xmlns:fx=\"" + fxNs + "\">\n" +
+            "      <fx:DocumentType>INVOICE</fx:DocumentType>\n" +
+            "      <fx:DocumentFileName>factur-x.xml</fx:DocumentFileName>\n" +
+            "      <fx:Version>1.0</fx:Version>\n" +
+            "      <fx:ConformanceLevel>XRECHNUNG</fx:ConformanceLevel>\n" +
+            "    </rdf:Description>\n" +
+            "    <rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\" xmlns:pdfaType=\"" + typNs + "\" xmlns:pdfaField=\"" + fldNs + "\">\n" +
+            "      <pdfaExtension:schemas>\n" +
+            "        <rdf:Bag>\n" +
+            "          <rdf:li rdf:parseType=\"Resource\">\n" +
+            "            <pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema>\n" +
+            "            <pdfaSchema:namespaceURI>" + fxNs + "</pdfaSchema:namespaceURI>\n" +
+            "            <pdfaSchema:prefix>fx</pdfaSchema:prefix>\n" +
+            "            <pdfaSchema:property>\n" +
+            "              <rdf:Seq>\n" +
+            "                <rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentFileName</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>name of the embedded XML invoice file</pdfaProperty:description></rdf:li>\n" +
+            "                <rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentType</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>INVOICE</pdfaProperty:description></rdf:li>\n" +
+            "                <rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>Version</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The actual version of the ZUGFeRD data</pdfaProperty:description></rdf:li>\n" +
+            "                <rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>ConformanceLevel</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The conformance level of the ZUGFeRD data</pdfaProperty:description></rdf:li>\n" +
+            "              </rdf:Seq>\n" +
+            "            </pdfaSchema:property>\n" +
+            "          </rdf:li>\n" +
+            "        </rdf:Bag>\n" +
+            "      </pdfaExtension:schemas>\n" +
+            "    </rdf:Description>\n" +
+            "  </rdf:RDF>\n" +
+            "</x:xmpmeta>\n" +
+            new string(' ', 2048) + "\n<?xpacket end=\"w\"?>";
     }
 
     private static void MacheMetadataUnkomprimiert(string srcPdf, string dstPdf, byte[] xmpBytes)
