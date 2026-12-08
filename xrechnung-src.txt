@@ -460,12 +460,11 @@ public static partial class PdfRechnungsService
         int upm = U16(tabs["head"] + 18), nHm = U16(tabs["hhea"] + 34), hmtx = tabs["hmtx"], cmap = tabs["cmap"], sub = 0;
         for (int i = 0; i < U16(cmap + 2); i++) if (U16(cmap + 4 + i * 8) == 3 && U16(cmap + 4 + i * 8 + 2) == 1) { sub = cmap + (int)U32(cmap + 4 + i * 8 + 4); break; }
         int segs = U16(sub + 6) / 2, endP = sub + 14, startP = endP + segs * 2 + 2, deltaP = startP + segs * 2, rangeP = deltaP + segs * 2;
-        var win1252 = Encoding.GetEncoding(1252);
+        int[] ext = [0x20AC,0x81,0x201A,0x0192,0x201E,0x2026,0x2020,0x2021,0x02C6,0x2030,0x0160,0x2039,0x0152,0x8D,0x017D,0x8F,0x90,0x2018,0x2019,0x201C,0x201D,0x2022,0x2013,0x2014,0x02DC,0x2122,0x0161,0x203A,0x0153,0x9D,0x017E,0x0178];
         var res = new int[224];
         for (int b = 32; b <= 255; b++)
         {
-            int ch = win1252.GetString([(byte)b])[0];
-            int gid = 0;
+            int ch = (b >= 0x80 && b <= 0x9F) ? ext[b - 0x80] : b, gid = 0;
             for (int s = 0; s < segs; s++)
             {
                 int e = U16(endP + s * 2), st = U16(startP + s * 2);
