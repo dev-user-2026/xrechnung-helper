@@ -571,6 +571,9 @@ internal static class Program
     private static void UeberwacheTempOrdner()
     {
         string tempDir = Path.GetTempPath();
+        foreach (string alt in Directory.EnumerateFiles(tempDir, "*.pdf"))
+            try { _erledigtZeit[alt] = File.GetLastWriteTimeUtc(alt); } catch { }
+
         using var fsw = new FileSystemWatcher(tempDir, "*.pdf")
         {
             IncludeSubdirectories = false,
@@ -582,8 +585,7 @@ internal static class Program
         {
             string p = e.FullPath;
             if (string.IsNullOrWhiteSpace(p) || !p.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return;
-            string name = Path.GetFileName(p);
-            if (name.StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase)) return;
+            if (Path.GetFileName(p).StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase)) return;
             Task.Run(() => VerarbeitePdf(p));
         }
         fsw.Created += Handle; fsw.Changed += Handle; fsw.Renamed += (s, e) => Handle(s, e);
@@ -610,6 +612,7 @@ internal static class Program
         if (!_aktiv.TryAdd(pfad, 0)) return;
         string? kopie = null;
         string? fertigPdf = null;
+        bool verarbeitet = false;
         DateTime schreibZeit = DateTime.MinValue;
         try
         {
@@ -631,6 +634,7 @@ internal static class Program
             var pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie);
             if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) { _erledigtZeit[pfad] = schreibZeit; return; }
 
+            verarbeitet = true;
             Log($"Verarbeite Rechnung '{pdfDaten.RechnungsNummer}' aus '{Path.GetFileName(pfad)}'.");
 
             var repo = new PdC54AdsRepository(_connStr);
@@ -655,6 +659,17 @@ internal static class Program
             string zielOrdner = Path.Combine(basisOrdner, $"{dbR.RechnungsDatum:yyyy}", $"{dbR.RechnungsDatum:MM}", "AR");
             string zielDatei = Path.Combine(zielOrdner, zielName);
 
+            bool weiter = true;
+            if (File.Exists(zielDatei))
+            {
+                AufUiThread(() =>
+                {
+                    using var u = new UeberschreibenDialog(zielDatei, ErmittleSperre);
+                    if (ZeigeUeberPdc(u) != DialogResult.OK || !u.SollUeberschreiben) { Log("Abbruch bei Ueberschreiben."); weiter = false; }
+                });
+            }
+            if (!weiter) return;
+
             byte[] xmlBytes = PdfRechnungsService.ErzeugeXRechnungBytes(dbR, pdfDaten);
             string versandDir = Path.Combine(tempDir, "xr_versand");
             Directory.CreateDirectory(versandDir);
@@ -666,11 +681,6 @@ internal static class Program
 
             AufUiThread(() =>
             {
-                if (File.Exists(zielDatei))
-                {
-                    using var u = new UeberschreibenDialog(zielDatei, ErmittleSperre);
-                    if (ZeigeUeberPdc(u) != DialogResult.OK || !u.SollUeberschreiben) { Log("Abbruch bei Ueberschreiben."); return; }
-                }
                 using (var v = new ValidierungsDialog(fertigPdf))
                 {
                     if (ZeigeUeberPdc(v) != DialogResult.OK || !v.IstValidiert) { Log("Abbruch bei Validierung."); return; }
@@ -686,6 +696,7 @@ internal static class Program
             if (schreibZeit > DateTime.MinValue) _erledigtZeit[pfad] = schreibZeit;
             if (!string.IsNullOrEmpty(kopie)) try { File.Delete(kopie); } catch { }
             if (!string.IsNullOrEmpty(fertigPdf)) try { File.Delete(fertigPdf); } catch { }
+            if (verarbeitet) try { File.Delete(pfad); } catch { }
             _aktiv.TryRemove(pfad, out _);
         }
     }
