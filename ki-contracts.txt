@@ -15,5 +15,5 @@ Dateien für neuen Chat-Start (aus xrechnung-helper): ki-contracts.txt + working
 - Keine Base64-/GZip-Komprimierung in PowerShell (Kaspersky); max. ~50 Zeilen pro Block; UTF-8 ohne BOM mit `r`n.
 - Immer komplette .cs-Dateien schreiben (keine Teil-Ersetzungen); Code in Teilen (ein Block pro Antwort) ausgeben; nächster Teil erst nach Bestätigung mit "c" oder Ziffer.
 - Jeder ausgegebene Chunk beginnt mit: clear
-- Jeder ausgegebene Chunk gibt am Ende in der Konsole aus: Write-Host "Teil x/y - Erwarte Teil z" -ForegroundColor Cyan
+- Wenn ein Skript aus mehreren Chunks besteht, gibt jeder Teil (außer dem letzten) am Ende in der Konsole aus: Write-Host "Teil x/y - Erwarte Teil z" -ForegroundColor Cyan
 - Jedes Code-Skript endet mit: & "C:\MyProjects\Development\xrechnungen\xrechnung-helper\build-push.ps1"
