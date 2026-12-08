@@ -712,16 +712,17 @@ internal static class Program
         var pos = new Point(Math.Max(20, cx - dlg.Width / 2), Math.Max(20, cy - dlg.Height / 2));
         dlg.StartPosition = FormStartPosition.Manual;
         dlg.Load += (_, _) => dlg.Location = pos;
-        dlg.Shown += async (_, _) =>
+        dlg.Shown += (_, _) =>
         {
-            for (int i = 0; i < 6 && !dlg.IsDisposed && dlg.Visible; i++)
-            { dlg.Location = pos; HolePdcKetteNachVorne(dlg); await Task.Delay(150); }
+            if (dlg.IsDisposed || !dlg.Visible) return;
+            dlg.Location = pos;
+            SetWindowPos(dlg.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0043);
+            BringWindowToTop(dlg.Handle);
+            SetForegroundWindow(dlg.Handle);
+            dlg.Activate();
         };
-        var res = dlg.ShowDialog();
-        HolePdcKetteNachVorne();
-        return res;
+        return dlg.ShowDialog();
     }
-
     public static bool IstOutlookAktiv() => Process.GetProcessesByName("OUTLOOK").Length > 0;
 
     public static async Task StarteOutlookImHintergrundAsync(Form dlg)

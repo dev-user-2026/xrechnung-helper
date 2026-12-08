@@ -123,3 +123,11 @@
 [2026-12-08 13:34:49] === xrechnung v0.2.0.0 gestartet ===
 [2026-12-08 13:34:49] Bereits aktiv -> Beende.
 [2026-12-08 13:34:49] Temp-Watcher aktiv: C:\Users\Developer\AppData\Local\Temp\
+[2026-12-08 13:51:34] === xrechnung v0.2.0.0 gestartet ===
+[2026-12-08 13:51:34] Bereits aktiv -> Beende.
+[2026-12-08 13:51:34] MAPI-Proxy aktiv: 'C:\MyProjects\Development\xrechnungen\xrechnung\bin\xrechnung_mapi32.dll' (Outlook='C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL').
+[2026-12-08 13:51:34] Temp-Watcher aktiv: C:\Users\Developer\AppData\Local\Temp\
+[2026-12-08 13:54:08] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
+[2026-12-08 13:54:29] E-Mail gesendet.
+[2026-12-08 13:54:35] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
+[2026-12-08 13:54:55] E-Mail gesendet.
