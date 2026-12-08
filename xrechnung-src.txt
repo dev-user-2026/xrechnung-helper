@@ -716,6 +716,8 @@ internal static class Program
         { SetWindowPos(dlg.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0043); BringWindowToTop(dlg.Handle); SetForegroundWindow(dlg.Handle); dlg.Activate(); }
     }
 
+    private sealed class Win32Owner(IntPtr hwnd) : IWin32Window { public IntPtr Handle => hwnd; }
+
     private static DialogResult ZeigeUeberPdc(Form dlg)
     {
         IntPtr pdcHwnd = (_vorschauHwnd != IntPtr.Zero && IsWindow(_vorschauHwnd) && IsWindowVisible(_vorschauHwnd)) ? _vorschauHwnd : FindePdcFenster();
@@ -730,12 +732,9 @@ internal static class Program
         {
             if (dlg.IsDisposed || !dlg.Visible) return;
             dlg.Location = pos;
-            SetWindowPos(dlg.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0043);
-            BringWindowToTop(dlg.Handle);
-            SetForegroundWindow(dlg.Handle);
-            dlg.Activate();
+            HolePdcKetteNachVorne(dlg);
         };
-        return dlg.ShowDialog();
+        return (pdcHwnd != IntPtr.Zero && IsWindow(pdcHwnd)) ? dlg.ShowDialog(new Win32Owner(pdcHwnd)) : dlg.ShowDialog();
     }
     public static bool IstOutlookAktiv() => Process.GetProcessesByName("OUTLOOK").Length > 0;
 
