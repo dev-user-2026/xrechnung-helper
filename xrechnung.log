@@ -267,3 +267,8 @@ File name: 'C:\Users\Developer\AppData\Local\Temp\Rechnung 26-00150.pdf'
 [2026-12-08 15:39:34] Temp-Watcher aktiv: C:\Users\Developer\AppData\Local\Temp\
 [2026-12-08 15:39:38] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
 [2026-12-08 15:40:29] Abbruch im Mail-Dialog.
+[2026-12-08 15:40:44] === xrechnung v0.2.0.0 gestartet ===
+[2026-12-08 15:40:44] MAPI-Proxy aktiv: 'C:\Users\Developer\AppData\Local\XRechnung\mapi\xrechnung_mapi32.dll' (Outlook='C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL').
+[2026-12-08 15:40:44] Temp-Watcher aktiv: C:\Users\Developer\AppData\Local\Temp\
+[2026-12-08 15:40:47] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
+[2026-12-08 15:41:24] E-Mail gesendet.
