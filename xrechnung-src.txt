@@ -1097,11 +1097,26 @@ public class MailProxyDialog : Form
     public bool WurdeGesendet { get; private set; }
     private readonly TextBox _txtAn, _txtBetreff, _txtBody;
     private readonly Label _lblWarn;
+
+    private static Bitmap ErzeugeSendenIcon()
+    {
+        var bmp = new Bitmap(30, 30);
+        using var g = Graphics.FromImage(bmp);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var brush = new SolidBrush(Color.White);
+        using var cut = new Pen(Color.FromArgb(43, 87, 154), 1.8f);
+        g.FillPolygon(brush, [new PointF(3, 5), new PointF(27, 15), new PointF(3, 25), new PointF(8, 15)]);
+        g.DrawLine(cut, 8, 15, 25, 15);
+        return bmp;
+    }
+
     public MailProxyDialog(string empfaenger, string betreff, string body, string anhangPfad, string zielPfad, Func<string, string>? ermittleSperre = null)
     {
         Text = $"{betreff} - Nachricht (HTML)"; Width = 680; Height = 445;
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false; BackColor = Color.White;
-        var btnSenden = new Button { Text = "Senden", Left = 16, Top = 14, Width = 86, Height = 76, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), BackColor = Color.FromArgb(43, 87, 154), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+        var sendenIcon = ErzeugeSendenIcon();
+        var btnSenden = new Button { Text = "Senden", Left = 16, Top = 14, Width = 86, Height = 76, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), BackColor = Color.FromArgb(43, 87, 154), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Image = sendenIcon, TextImageRelation = TextImageRelation.ImageAboveText, ImageAlign = ContentAlignment.MiddleCenter, TextAlign = ContentAlignment.MiddleCenter, Padding = new Padding(0, 4, 0, 4) };
+        btnSenden.FlatAppearance.BorderSize = 0;
         var lblAn = new Label { Text = "An...", Left = 116, Top = 16, Width = 68, Height = 24, TextAlign = ContentAlignment.MiddleLeft };
         _txtAn = new TextBox { Left = 188, Top = 15, Width = 464, Text = empfaenger, Font = new Font("Segoe UI", 9.5f) };
         var lblBetreff = new Label { Text = "Betreff:", Left = 116, Top = 46, Width = 68, Height = 24, TextAlign = ContentAlignment.MiddleLeft };
@@ -1132,7 +1147,7 @@ public class MailProxyDialog : Form
         PruefeSperre();
         var tmr = new System.Windows.Forms.Timer { Interval = 1000 };
         tmr.Tick += (_, _) => { if (!IsDisposed) { btnOutlook.Visible = !Program.IstOutlookAktiv(); PruefeSperre(); } };
-        tmr.Start(); FormClosed += (_, _) => tmr.Dispose();
+        tmr.Start(); FormClosed += (_, _) => { tmr.Dispose(); sendenIcon.Dispose(); };
         btnOutlook.Click += async (_, _) => { btnOutlook.Enabled = false; await Program.StarteOutlookImHintergrundAsync(this); if (!IsDisposed) { btnOutlook.Enabled = true; btnOutlook.Visible = !Program.IstOutlookAktiv(); PruefeSperre(); } };
         btnSenden.Click += (_, _) =>
         {
