@@ -999,22 +999,31 @@ public class UeberschreibenDialog : Form
         var btnOutlook = new Button { Text = "Outlook starten", Width = 128, Height = 32, Left = 18, Top = 10, Visible = !Program.IstOutlookAktiv() };
         var btnJa = new Button { Text = "Ja", Width = 96, Height = 32, Left = 296, Top = 10 };
         var btnNein = new Button { Text = "Nein", Width = 96, Height = 32, Left = 402, Top = 10, DialogResult = DialogResult.Cancel };
+        void PruefeSperre()
+        {
+            if (IsDisposed) return;
+            string sperre = ermittleSperre?.Invoke(zielPfad) ?? "";
+            bool frei = string.IsNullOrEmpty(sperre);
+            btnJa.Enabled = frei;
+            lblWarn.Text = frei ? "" : $"Datei ist gesperrt durch '{sperre}'. Bitte schließen zum Überschreiben.";
+            lblWarn.Visible = !frei;
+        }
+        PruefeSperre();
         var tmr = new System.Windows.Forms.Timer { Interval = 1000 };
-        tmr.Tick += (_, _) => { if (!IsDisposed) btnOutlook.Visible = !Program.IstOutlookAktiv(); };
+        tmr.Tick += (_, _) => { if (!IsDisposed) { btnOutlook.Visible = !Program.IstOutlookAktiv(); PruefeSperre(); } };
         tmr.Start(); FormClosed += (_, _) => tmr.Dispose();
         btnOutlook.Click += async (_, _) => { btnOutlook.Enabled = false; await Program.StarteOutlookImHintergrundAsync(this); if (!IsDisposed) { btnOutlook.Enabled = true; btnOutlook.Visible = !Program.IstOutlookAktiv(); } };
         btnJa.Click += (_, _) =>
         {
-            string sperre = ermittleSperre?.Invoke(zielPfad) ?? "";
-            if (!string.IsNullOrEmpty(sperre)) { lblWarn.Text = $"Datei ist gesperrt durch '{sperre}'. Bitte schließen und erneut versuchen."; lblWarn.Visible = true; return; }
+            PruefeSperre();
+            if (!btnJa.Enabled) return;
             SollUeberschreiben = true; DialogResult = DialogResult.OK; Close();
         };
         footer.Controls.AddRange([btnOutlook, btnJa, btnNein]);
         rahmen.Controls.AddRange([lblInfo, lblWarn, footer, header]);
         Controls.Add(rahmen); AcceptButton = btnJa; CancelButton = btnNein;
     }
-}
-public class ValidierungsDialog : Form
+}public class ValidierungsDialog : Form
 {
     public bool IstValidiert { get; private set; }
     private float _winkel;
