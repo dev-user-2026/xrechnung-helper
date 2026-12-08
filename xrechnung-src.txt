@@ -508,6 +508,7 @@ public static partial class PdfRechnungsService
             "                <rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>ConformanceLevel</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The conformance level of the ZUGFeRD data</pdfaProperty:description></rdf:li>\n" +
             "              </rdf:Seq>\n" +
             "            </pdfaSchema:property>\n" +
+            "            <pdfaSchema:valueType><rdf:Seq/></pdfaSchema:valueType>\n" +
             "          </rdf:li>\n" +
             "        </rdf:Bag>\n" +
             "      </pdfaExtension:schemas>\n" +
