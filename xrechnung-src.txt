@@ -310,6 +310,7 @@ public class PdC54AdsRepository(string connStr)
 using System.Text;
 using System.Text.RegularExpressions;
 using PdfSharp.Pdf;
+using PdfSharp.Pdf.Advanced;
 using PdfSharp.Pdf.IO;
 
 namespace xrechnung;
@@ -325,7 +326,9 @@ public static partial class PdfRechnungsService
         using (var doc = PdfReader.Open(quellPfad, PdfDocumentOpenMode.Modify))
         {
             doc.Version = 17;
-            doc.Options.CompressContentStreams = false;
+            doc.Info.Elements.Clear();
+            BereinigePdfFuerPdfA3(doc);
+
             const string xmlName = "factur-x.xml";
             var efS = new PdfDictionary(doc);
             efS.Elements.SetName("/Type", "/EmbeddedFile");
@@ -376,6 +379,71 @@ public static partial class PdfRechnungsService
         MacheMetadataUnkomprimiert(tmp, zielPfad, Encoding.UTF8.GetBytes(xmp));
         if (File.Exists(tmp)) try { File.Delete(tmp); } catch { }
     }
+    private static void BereinigePdfFuerPdfA3(PdfDocument doc)
+    {
+        if (doc.Internals.Catalog.Elements.ContainsKey("/Metadata"))
+            doc.Internals.Catalog.Elements.Remove("/Metadata");
+        var besucht = new HashSet<PdfDictionary>();
+        void BereinigeDict(PdfDictionary? d)
+        {
+            if (d == null || !besucht.Add(d)) return;
+            var grp = d.Elements.GetDictionary("/Group");
+            if (grp != null && grp.Elements.GetName("/S") == "/Transparency")
+                d.Elements.Remove("/Group");
+            var res = d.Elements.GetDictionary("/Resources");
+            if (res != null)
+            {
+                var fonts = res.Elements.GetDictionary("/Font");
+                if (fonts != null)
+                    foreach (var k in fonts.Elements.Keys.ToList())
+                        BetteFehlendenFontEin(doc, fonts.Elements.GetDictionary(k));
+                var xobjs = res.Elements.GetDictionary("/XObject");
+                if (xobjs != null)
+                    foreach (var k in xobjs.Elements.Keys.ToList())
+                        BereinigeDict(xobjs.Elements.GetDictionary(k));
+            }
+        }
+        foreach (var page in doc.Pages) BereinigeDict(page);
+    }
+
+    private static void BetteFehlendenFontEin(PdfDocument doc, PdfDictionary? font)
+    {
+        if (font == null) return;
+        var desc = font.Elements.GetDictionary("/FontDescriptor");
+        if (desc == null)
+        {
+            desc = new PdfDictionary(doc);
+            desc.Elements.SetName("/Type", "/FontDescriptor");
+            desc.Elements.SetName("/FontName", font.Elements.GetName("/BaseFont") is { Length: > 0 } bf ? bf : "/ArialMT");
+            desc.Elements.SetInteger("/Flags", 32);
+            var bbox = new PdfArray(doc);
+            bbox.Elements.Add(new PdfInteger(-665)); bbox.Elements.Add(new PdfInteger(-325));
+            bbox.Elements.Add(new PdfInteger(2000)); bbox.Elements.Add(new PdfInteger(1006));
+            desc.Elements.SetObject("/FontBBox", bbox);
+            desc.Elements.SetInteger("/ItalicAngle", 0);
+            desc.Elements.SetInteger("/Ascent", 905);
+            desc.Elements.SetInteger("/Descent", -212);
+            desc.Elements.SetInteger("/CapHeight", 716);
+            desc.Elements.SetInteger("/StemV", 80);
+            doc.Internals.AddObject(desc);
+            font.Elements.SetReference("/FontDescriptor", desc);
+        }
+        if (desc.Elements.ContainsKey("/FontFile") || desc.Elements.ContainsKey("/FontFile2") || desc.Elements.ContainsKey("/FontFile3")) return;
+        string bn = font.Elements.GetName("/BaseFont").ToLowerInvariant();
+        string winFonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+        string ttfName = bn.Contains("courier") ? (bn.Contains("bold") ? "courbd.ttf" : "cour.ttf")
+            : bn.Contains("times") ? (bn.Contains("bold") ? "timesbd.ttf" : "times.ttf")
+            : (bn.Contains("bold") ? "arialbd.ttf" : (bn.Contains("italic") || bn.Contains("oblique") ? "ariali.ttf" : "arial.ttf"));
+        string ttfPfad = Path.Combine(winFonts, ttfName);
+        if (!File.Exists(ttfPfad)) return;
+        byte[] ttf = File.ReadAllBytes(ttfPfad);
+        var ff = new PdfDictionary(doc);
+        ff.Elements.SetInteger("/Length1", ttf.Length);
+        ff.CreateStream(ttf);
+        doc.Internals.AddObject(ff);
+        desc.Elements.SetReference("/FontFile2", ff);
+        if (font.Elements.GetName("/Subtype") == "/Type1") font.Elements.SetName("/Subtype", "/TrueType");
+    }
     private static string BaueFacturXXmp()
     {
         string iso = DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:sszzz");
@@ -394,8 +462,12 @@ public static partial class PdfRechnungsService
             "<rdf:Description rdf:about=\"\" xmlns:pdf=\"" + pdfNs + "\"><pdf:Producer>PDFsharp / XRechnung</pdf:Producer></rdf:Description>" +
             "<rdf:Description rdf:about=\"\" xmlns:xmp=\"" + xmpNs + "\"><xmp:CreateDate>" + iso + "</xmp:CreateDate><xmp:ModifyDate>" + iso + "</xmp:ModifyDate><xmp:CreatorTool>XRechnung</xmp:CreatorTool></rdf:Description>" +
             "<rdf:Description rdf:about=\"\" xmlns:fx=\"" + fxNs + "\"><fx:DocumentType>INVOICE</fx:DocumentType><fx:DocumentFileName>factur-x.xml</fx:DocumentFileName><fx:Version>1.0</fx:Version><fx:ConformanceLevel>XRECHNUNG</fx:ConformanceLevel></rdf:Description>" +
-            "<rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\"><pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\">" +
-            "<pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema><pdfaSchema:namespaceURI>" + fxNs + "</pdfaSchema:namespaceURI><pdfaSchema:prefix>fx</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq>" +
+            "<rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\"><pdfaExtension:schemas><rdf:Bag>" +
+            "<rdf:li rdf:parseType=\"Resource\"><pdfaSchema:schema>PDF/A Identification Schema</pdfaSchema:schema><pdfaSchema:namespaceURI>" + idNs + "</pdfaSchema:namespaceURI><pdfaSchema:prefix>pdfaid</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq>" +
+            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>part</pdfaProperty:name><pdfaProperty:valueType>Integer</pdfaProperty:valueType><pdfaProperty:category>internal</pdfaProperty:category><pdfaProperty:description>Part of PDF/A standard</pdfaProperty:description></rdf:li>" +
+            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>conformance</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>internal</pdfaProperty:category><pdfaProperty:description>Conformance level of PDF/A standard</pdfaProperty:description></rdf:li>" +
+            "</rdf:Seq></pdfaSchema:property></rdf:li>" +
+            "<rdf:li rdf:parseType=\"Resource\"><pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema><pdfaSchema:namespaceURI>" + fxNs + "</pdfaSchema:namespaceURI><pdfaSchema:prefix>fx</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq>" +
             "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentFileName</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>name of the embedded XML invoice file</pdfaProperty:description></rdf:li>" +
             "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentType</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>INVOICE</pdfaProperty:description></rdf:li>" +
             "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>Version</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The actual version of the ZUGFeRD data</pdfaProperty:description></rdf:li>" +
@@ -407,8 +479,9 @@ public static partial class PdfRechnungsService
     {
         byte[] pdf = File.ReadAllBytes(srcPdf);
         string latin = Encoding.Latin1.GetString(pdf);
-        var m = Regex.Match(latin, @"(\d+)\s+0\s+obj\s*<<(?:(?!>>).)*?/Type\s*/Metadata(?:(?!>>).)*?>>\s*stream\r?\n", RegexOptions.Singleline);
-        if (!m.Success) throw new InvalidOperationException("Metadata-Objekt wurde im geschriebenen PDF nicht gefunden.");
+        var matches = Regex.Matches(latin, @"(\d+)\s+0\s+obj\s*<<(?:(?!>>).)*?/Type\s*/Metadata(?:(?!>>).)*?>>\s*stream\r?\n", RegexOptions.Singleline);
+        if (matches.Count == 0) throw new InvalidOperationException("Metadata-Objekt wurde im geschriebenen PDF nicht gefunden.");
+        var m = matches[^1];
         int objNum = int.Parse(m.Groups[1].Value);
         int objStart = m.Index;
         int endObj = latin.IndexOf("endobj", m.Index + m.Length, StringComparison.Ordinal);
@@ -574,14 +647,16 @@ public static partial class PdfRechnungsService {
     var pos=db.Positionen.Select((x,i)=>{string nr=string.IsNullOrWhiteSpace(x.PositionsNr)?(i+1).ToString(inv):x.PositionsNr.Trim();
       string tx=string.IsNullOrWhiteSpace(x.Beschreibung)?$"Position {nr}":x.Beschreibung.Trim(); decimal m=x.Menge==0m?1m:x.Menge;
       decimal zn=x.GesamtNetto!=0m?Math.Round(x.GesamtNetto,2):Math.Round(m*x.Einzelpreis,2);
-      decimal ep=x.Einzelpreis!=0m?x.Einzelpreis:Math.Round(zn/m,2); return (Nr:nr,Tx:tx,M:m,Ep:ep,Zn:zn,Pct:Math.Round(x.MwstProzent,2));}).ToList();
+      decimal ep=x.Einzelpreis!=0m?x.Einzelpreis:Math.Round(zn/m,4);
+      if(Math.Abs(Math.Round(m*ep,2)-zn)>0.00m) ep=Math.Round(zn/m,4);
+      return (Nr:nr,Tx:tx,M:m,Ep:ep,Zn:zn,Pct:Math.Round(x.MwstProzent,2));}).ToList();
     var grp=pos.GroupBy(x=>x.Pct).Select(g=>{decimal b=Math.Round(g.Sum(y=>y.Zn),2);return(Pct:g.Key,B:b,T:Math.Round(b*(g.Key/100m),2),Cat:g.Key>0m?"S":"Z");}).ToList();
     decimal net=Math.Round(grp.Sum(g=>g.B),2), tax=Math.Round(grp.Sum(g=>g.T),2), grs=Math.Round(net+tax,2);
     var sb=new StringBuilder(); sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
     sb.AppendLine("<rsm:CrossIndustryInvoice xmlns:rsm=\"urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100\" xmlns:ram=\"urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100\" xmlns:udt=\"urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100\">");
     sb.AppendLine("<rsm:ExchangedDocumentContext><ram:BusinessProcessSpecifiedDocumentContextParameter><ram:ID>urn:fdc:peppol.eu:2017:poacc:billing:01:1.0</ram:ID></ram:BusinessProcessSpecifiedDocumentContextParameter><ram:GuidelineSpecifiedDocumentContextParameter><ram:ID>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</ram:ID></ram:GuidelineSpecifiedDocumentContextParameter></rsm:ExchangedDocumentContext>");
     sb.AppendLine($"<rsm:ExchangedDocument><ram:ID>{Esc(db.RechnungsNummer)}</ram:ID><ram:TypeCode>380</ram:TypeCode><ram:IssueDateTime><udt:DateTimeString format=\"102\">{db.RechnungsDatum:yyyyMMdd}</udt:DateTimeString></ram:IssueDateTime></rsm:ExchangedDocument><rsm:SupplyChainTradeTransaction>");
-    foreach(var l in pos){string c=l.Pct>0m?"S":"Z";sb.AppendLine($"<ram:IncludedSupplyChainTradeLineItem><ram:AssociatedDocumentLineDocument><ram:LineID>{Esc(l.Nr)}</ram:LineID></ram:AssociatedDocumentLineDocument><ram:SpecifiedTradeProduct><ram:Name>{Esc(l.Tx)}</ram:Name></ram:SpecifiedTradeProduct><ram:SpecifiedLineTradeAgreement><ram:NetPriceProductTradePrice><ram:ChargeAmount>{l.Ep.ToString("0.00",inv)}</ram:ChargeAmount></ram:NetPriceProductTradePrice></ram:SpecifiedLineTradeAgreement><ram:SpecifiedLineTradeDelivery><ram:BilledQuantity unitCode=\"C62\">{l.M.ToString("0.####",inv)}</ram:BilledQuantity></ram:SpecifiedLineTradeDelivery><ram:SpecifiedLineTradeSettlement><ram:ApplicableTradeTax><ram:TypeCode>VAT</ram:TypeCode><ram:CategoryCode>{c}</ram:CategoryCode><ram:RateApplicablePercent>{l.Pct.ToString("0.00",inv)}</ram:RateApplicablePercent></ram:ApplicableTradeTax><ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>{l.Zn.ToString("0.00",inv)}</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation></ram:SpecifiedLineTradeSettlement></ram:IncludedSupplyChainTradeLineItem>");}
+    foreach(var l in pos){string c=l.Pct>0m?"S":"Z";sb.AppendLine($"<ram:IncludedSupplyChainTradeLineItem><ram:AssociatedDocumentLineDocument><ram:LineID>{Esc(l.Nr)}</ram:LineID></ram:AssociatedDocumentLineDocument><ram:SpecifiedTradeProduct><ram:Name>{Esc(l.Tx)}</ram:Name></ram:SpecifiedTradeProduct><ram:SpecifiedLineTradeAgreement><ram:NetPriceProductTradePrice><ram:ChargeAmount>{l.Ep.ToString("0.00##",inv)}</ram:ChargeAmount></ram:NetPriceProductTradePrice></ram:SpecifiedLineTradeAgreement><ram:SpecifiedLineTradeDelivery><ram:BilledQuantity unitCode=\"C62\">{l.M.ToString("0.####",inv)}</ram:BilledQuantity></ram:SpecifiedLineTradeDelivery><ram:SpecifiedLineTradeSettlement><ram:ApplicableTradeTax><ram:TypeCode>VAT</ram:TypeCode><ram:CategoryCode>{c}</ram:CategoryCode><ram:RateApplicablePercent>{l.Pct.ToString("0.00",inv)}</ram:RateApplicablePercent></ram:ApplicableTradeTax><ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>{l.Zn.ToString("0.00",inv)}</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation></ram:SpecifiedLineTradeSettlement></ram:IncludedSupplyChainTradeLineItem>");}
     sb.AppendLine($"<ram:ApplicableHeaderTradeAgreement><ram:BuyerReference>{Esc(bRf)}</ram:BuyerReference><ram:SellerTradeParty><ram:Name>{Esc(db.SellerName)}</ram:Name><ram:DefinedTradeContact><ram:PersonName>Buchhaltung</ram:PersonName><ram:TelephoneUniversalCommunication><ram:CompleteNumber>{Esc(sTl)}</ram:CompleteNumber></ram:TelephoneUniversalCommunication><ram:EmailURIUniversalCommunication><ram:URIID>{Esc(sEm)}</ram:URIID></ram:EmailURIUniversalCommunication></ram:DefinedTradeContact><ram:PostalTradeAddress><ram:PostcodeCode>{Esc(db.SellerPlz)}</ram:PostcodeCode><ram:LineOne>{Esc(db.SellerStrasse)}</ram:LineOne><ram:CityName>{Esc(db.SellerOrt)}</ram:CityName><ram:CountryID>{Esc(sL)}</ram:CountryID></ram:PostalTradeAddress><ram:URIUniversalCommunication><ram:URIID schemeID=\"EM\">{Esc(sEm)}</ram:URIID></ram:URIUniversalCommunication><ram:SpecifiedTaxRegistration><ram:ID schemeID=\"VA\">{Esc(sVt)}</ram:ID></ram:SpecifiedTaxRegistration></ram:SellerTradeParty>");
     string bVx=bVt is null?"":$"<ram:SpecifiedTaxRegistration><ram:ID schemeID=\"VA\">{Esc(bVt)}</ram:ID></ram:SpecifiedTaxRegistration>";
     sb.AppendLine($"<ram:BuyerTradeParty><ram:Name>{Esc(bNm)}</ram:Name><ram:PostalTradeAddress><ram:PostcodeCode>{Esc(db.Plz)}</ram:PostcodeCode><ram:LineOne>{Esc(db.Strasse)}</ram:LineOne><ram:CityName>{Esc(db.Ort)}</ram:CityName><ram:CountryID>{Esc(bL)}</ram:CountryID></ram:PostalTradeAddress><ram:URIUniversalCommunication><ram:URIID schemeID=\"EM\">{Esc(bEm)}</ram:URIID></ram:URIUniversalCommunication>{bVx}</ram:BuyerTradeParty></ram:ApplicableHeaderTradeAgreement>");
