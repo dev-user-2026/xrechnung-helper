@@ -34,6 +34,7 @@ public static class MapiExports
 === FILE: mapi32\XRechnungMapiCore.cs ===
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -42,27 +43,37 @@ public static class MapiCore
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibrary(string lpFileName);
     [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr hModule, string procName);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DSendMail(IntPtr s, IntPtr u, IntPtr m, uint f, uint r);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DSendDocs(IntPtr u, string d, string p, string n, uint r);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DLogon(IntPtr u, string p, string w, uint f, uint r, out IntPtr s);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DLogoff(IntPtr s, IntPtr u, uint f, uint r);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DFree(IntPtr b);
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DResolve(IntPtr s, IntPtr u, string n, uint f, uint r, out IntPtr p);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DFindNext(IntPtr s, IntPtr u, string t, string seed, uint f, uint r, IntPtr msgId);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DReadMail(IntPtr s, IntPtr u, string id, uint f, uint r, out IntPtr m);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DSaveMail(IntPtr s, IntPtr u, IntPtr m, uint f, uint r, IntPtr id);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DDeleteMail(IntPtr s, IntPtr u, string id, uint f, uint r);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DAddress(IntPtr s, IntPtr u, ref uint cap, uint edit, string lbl, ref uint nRecip, IntPtr recip, uint f, uint r, out uint nNew, out IntPtr newRecip);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DDetails(IntPtr s, IntPtr u, IntPtr recip, uint f, uint r);
 
     static IntPtr _real;
     static bool IstPdc() { return Process.GetCurrentProcess().ProcessName.IndexOf("PDC", StringComparison.OrdinalIgnoreCase) >= 0; }
-    static IntPtr Real()
-    {
-        if (_real != IntPtr.Zero) return _real;
-        string p = (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Clients\Mail\XRechnungMapi", "RealOutlookMapi", null) as string) ?? @"C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL";
-        return _real = LoadLibrary(p);
-    }
+    static void LogPdc(string fn) { try { File.AppendAllText(@"C:\MyProjects\Development\xrechnungen\xrechnung-helper\xrechnung.log", "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] MAPI32 PDC -> " + fn + Environment.NewLine); } catch { } }
+    static IntPtr Real() { if (_real != IntPtr.Zero) return _real; string p = (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Clients\Mail\XRechnungMapi", "RealOutlookMapi", null) as string) ?? @"C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL"; return _real = LoadLibrary(p); }
     static T Fn<T>(string name) where T : class { return Marshal.GetDelegateForFunctionPointer(GetProcAddress(Real(), name), typeof(T)) as T; }
 
-    public static uint SendMail(IntPtr s, IntPtr u, IntPtr m, uint f, uint r) { return IstPdc() ? 0u : Fn<DSendMail>("MAPISendMail")(s, u, m, f, r); }
-    public static uint SendMailW(IntPtr s, IntPtr u, IntPtr m, uint f, uint r) { return IstPdc() ? 0u : Fn<DSendMail>("MAPISendMailW")(s, u, m, f, r); }
-    public static uint Logon(IntPtr u, string p, string w, uint f, uint r, out IntPtr s) { s = IntPtr.Zero; return IstPdc() ? 0u : Fn<DLogon>("MAPILogon")(u, p, w, f, r, out s); }
-    public static uint Logoff(IntPtr s, IntPtr u, uint f, uint r) { return IstPdc() ? 0u : Fn<DLogoff>("MAPILogoff")(s, u, f, r); }
-    public static uint FreeBuffer(IntPtr b) { return IstPdc() ? 0u : Fn<DFree>("MAPIFreeBuffer")(b); }
-    public static uint ResolveName(IntPtr s, IntPtr u, string n, uint f, uint r, out IntPtr p) { p = IntPtr.Zero; return IstPdc() ? 0u : Fn<DResolve>("MAPIResolveName")(s, u, n, f, r, out p); }
+    public static uint SendMail(IntPtr s, IntPtr u, IntPtr m, uint f, uint r) { if (IstPdc()) { LogPdc("MAPISendMail"); return 0u; } return Fn<DSendMail>("MAPISendMail")(s, u, m, f, r); }
+    public static uint SendMailW(IntPtr s, IntPtr u, IntPtr m, uint f, uint r) { if (IstPdc()) { LogPdc("MAPISendMailW"); return 0u; } return Fn<DSendMail>("MAPISendMailW")(s, u, m, f, r); }
+    public static uint SendDocs(IntPtr u, string d, string p, string n, uint r) { if (IstPdc()) { LogPdc("MAPISendDocuments"); return 0u; } return Fn<DSendDocs>("MAPISendDocuments")(u, d, p, n, r); }
+    public static uint Logon(IntPtr u, string p, string w, uint f, uint r, out IntPtr s) { if (IstPdc()) { LogPdc("MAPILogon"); s = (IntPtr)1; return 0u; } return Fn<DLogon>("MAPILogon")(u, p, w, f, r, out s); }
+    public static uint Logoff(IntPtr s, IntPtr u, uint f, uint r) { if (IstPdc()) { LogPdc("MAPILogoff"); return 0u; } return Fn<DLogoff>("MAPILogoff")(s, u, f, r); }
+    public static uint FreeBuffer(IntPtr b) { if (IstPdc()) return 0u; return Fn<DFree>("MAPIFreeBuffer")(b); }
+    public static uint ResolveName(IntPtr s, IntPtr u, string n, uint f, uint r, out IntPtr p) { p = IntPtr.Zero; if (IstPdc()) return 0u; return Fn<DResolve>("MAPIResolveName")(s, u, n, f, r, out p); }
+    public static uint FindNext(IntPtr s, IntPtr u, string t, string seed, uint f, uint r, IntPtr id) { if (IstPdc()) return 16u; return Fn<DFindNext>("MAPIFindNext")(s, u, t, seed, f, r, id); }
+    public static uint ReadMail(IntPtr s, IntPtr u, string id, uint f, uint r, out IntPtr m) { m = IntPtr.Zero; if (IstPdc()) return 2u; return Fn<DReadMail>("MAPIReadMail")(s, u, id, f, r, out m); }
+    public static uint SaveMail(IntPtr s, IntPtr u, IntPtr m, uint f, uint r, IntPtr id) { if (IstPdc()) return 0u; return Fn<DSaveMail>("MAPISaveMail")(s, u, m, f, r, id); }
+    public static uint DeleteMail(IntPtr s, IntPtr u, string id, uint f, uint r) { if (IstPdc()) return 0u; return Fn<DDeleteMail>("MAPIDeleteMail")(s, u, id, f, r); }
+    public static uint Address(IntPtr s, IntPtr u, ref uint cap, uint edit, string lbl, ref uint nRecip, IntPtr recip, uint f, uint r, out uint nNew, out IntPtr newRecip) { nNew = 0; newRecip = IntPtr.Zero; if (IstPdc()) return 0u; return Fn<DAddress>("MAPIAddress")(s, u, ref cap, edit, lbl, ref nRecip, recip, f, r, out nNew, out newRecip); }
+    public static uint Details(IntPtr s, IntPtr u, IntPtr recip, uint f, uint r) { if (IstPdc()) return 0u; return Fn<DDetails>("MAPIDetails")(s, u, recip, f, r); }
 }
 === FILE: src\MapiProxyManager.cs ===
 using Microsoft.Win32;
@@ -77,7 +88,19 @@ internal static class MapiProxyManager
     {
         try
         {
-            string dllPfad = Path.Combine(AppContext.BaseDirectory, "xrechnung_mapi32.dll");
+            string srcDir = AppContext.BaseDirectory;
+            string zielDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "XRechnung", "mapi");
+            Directory.CreateDirectory(zielDir);
+
+            foreach (string dll in new[] { "xrechnung_mapi32.dll", "xrechnung_mapi_core32.dll" })
+            {
+                string src = Path.Combine(srcDir, dll);
+                if (!File.Exists(src)) src = Path.Combine(Path.GetFullPath(Path.Combine(srcDir, "..")), dll);
+                string dst = Path.Combine(zielDir, dll);
+                if (File.Exists(src)) { try { File.Copy(src, dst, true); } catch { } }
+            }
+
+            string dllPfad = Path.Combine(zielDir, "xrechnung_mapi32.dll");
             if (!File.Exists(dllPfad)) return;
 
             string realOutlook = ErmittleEchteOutlookMapiDll();
@@ -1238,8 +1261,6 @@ public static class XRechnungValidatorClient
   </ItemGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
-    <None Include="xrechnung_mapi32.dll" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="xrechnung_mapi_core32.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="PDFsharp" Version="6.1.1" />
