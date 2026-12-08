@@ -1033,24 +1033,24 @@ public class UeberschreibenDialog : Form
     public bool SollUeberschreiben { get; private set; }
     public UeberschreibenDialog(string zielPfad, Func<string, string>? ermittleSperre = null)
     {
-        Text = "Datei existiert bereits"; Width = 520; Height = 250;
+        Text = "Datei existiert bereits"; Width = 470; Height = 200;
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; BackColor = Color.White;
         var rahmen = new Panel { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, BackColor = Color.White };
-        var header = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = Color.FromArgb(43, 87, 154) };
-        header.Controls.Add(new Label { Text = "XRechnung existiert bereits", ForeColor = Color.White, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(14, 0, 14, 0) });
-        var lblInfo = new Label { Left = 18, Top = 58, Width = 480, Height = 76, Font = new Font("Segoe UI", 9.5f), Text = $"Die Datei existiert bereits:\n{zielPfad}\n\nSoll die bestehende XRechnung überschrieben werden?" };
-        var lblWarn = new Label { Left = 18, Top = 138, Width = 480, Height = 36, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = Color.FromArgb(198, 40, 40), Visible = false };
-        var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(245, 247, 250) };
-        var btnOutlook = new Button { Text = "Outlook starten", Width = 128, Height = 32, Left = 18, Top = 10, Visible = !Program.IstOutlookAktiv() };
-        var btnJa = new Button { Text = "Ja", Width = 96, Height = 32, Left = 296, Top = 10 };
-        var btnNein = new Button { Text = "Abbruch", Width = 96, Height = 32, Left = 402, Top = 10, DialogResult = DialogResult.Cancel };
+        var header = new Panel { Dock = DockStyle.Top, Height = 36, BackColor = Color.FromArgb(43, 87, 154) };
+        header.Controls.Add(new Label { Text = "PDF existiert bereits", ForeColor = Color.White, Font = new Font("Segoe UI", 10f, FontStyle.Bold), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(12, 0, 12, 0) });
+        var lblInfo = new Label { Left = 14, Top = 46, Width = 440, Height = 64, Font = new Font("Segoe UI", 9.5f), Text = $"Die PDF-Datei existiert bereits:\n{zielPfad}\n\nSoll die bestehende PDF überschrieben werden?" };
+        var lblWarn = new Label { Left = 14, Top = 114, Width = 440, Height = 22, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), ForeColor = Color.FromArgb(198, 40, 40), Visible = false };
+        var footer = new Panel { Dock = DockStyle.Bottom, Height = 44, BackColor = Color.FromArgb(245, 247, 250) };
+        var btnOutlook = new Button { Text = "Outlook starten", Width = 122, Height = 28, Left = 14, Top = 8, Visible = !Program.IstOutlookAktiv() };
+        var btnJa = new Button { Text = "Ja", Width = 88, Height = 28, Left = 266, Top = 8 };
+        var btnNein = new Button { Text = "Abbruch", Width = 88, Height = 28, Left = 364, Top = 8, DialogResult = DialogResult.Cancel };
         void PruefeSperre()
         {
             if (IsDisposed) return;
             string sperre = ermittleSperre?.Invoke(zielPfad) ?? "";
             bool frei = string.IsNullOrEmpty(sperre);
             btnJa.Enabled = frei;
-            lblWarn.Text = frei ? "" : $"Datei ist gesperrt durch '{sperre}'. Bitte schließen zum Überschreiben.";
+            lblWarn.Text = frei ? "" : $"PDF gesperrt durch '{sperre}' – bitte schließen zum Überschreiben.";
             lblWarn.Visible = !frei;
         }
         PruefeSperre();
