@@ -483,17 +483,15 @@ public static partial class PdfRechnungsService
         string extNs = U("www.aiim.org", "pdfa/ns/extension") + "#";
         string schNs = U("www.aiim.org", "pdfa/ns/schema") + "#";
         string prpNs = U("www.aiim.org", "pdfa/ns/property") + "#";
-        string typNs = U("www.aiim.org", "pdfa/ns/type") + "#";
-        string fldNs = U("www.aiim.org", "pdfa/ns/field") + "#";
         string xmpNs = U("https://adobe.com", "xap/1.0") + "/";
         string dcNs = U("purl.org", "dc/elements/1.1") + "/";
         string fxNs = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";
-        return "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"" + rdfNs + "\">" +
-            "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"" + idNs + "\"><pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description>" +
-            "<rdf:Description rdf:about=\"\" xmlns:dc=\"" + dcNs + "\"><dc:format>application/pdf</dc:format></rdf:Description>" +
-            "<rdf:Description rdf:about=\"\" xmlns:xmp=\"" + xmpNs + "\"><xmp:CreateDate>" + iso + "</xmp:CreateDate><xmp:ModifyDate>" + iso + "</xmp:ModifyDate><xmp:CreatorTool>XRechnung</xmp:CreatorTool></rdf:Description>" +
-            "<rdf:Description rdf:about=\"\" xmlns:fx=\"" + fxNs + "\"><fx:DocumentType>INVOICE</fx:DocumentType><fx:DocumentFileName>factur-x.xml</fx:DocumentFileName><fx:Version>1.0</fx:Version><fx:ConformanceLevel>XRECHNUNG</fx:ConformanceLevel></rdf:Description>" +
-            "<rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\" xmlns:pdfaType=\"" + typNs + "\" xmlns:pdfaField=\"" + fldNs + "\"><pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\">" +
+        return "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"" + rdfNs + "\" xmlns:pdfaid=\"" + idNs + "\" xmlns:dc=\"" + dcNs + "\" xmlns:xmp=\"" + xmpNs + "\" xmlns:fx=\"" + fxNs + "\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\">" +
+            "<rdf:Description rdf:about=\"\"><pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description>" +
+            "<rdf:Description rdf:about=\"\"><dc:format>application/pdf</dc:format></rdf:Description>" +
+            "<rdf:Description rdf:about=\"\"><xmp:CreateDate>" + iso + "</xmp:CreateDate><xmp:ModifyDate>" + iso + "</xmp:ModifyDate><xmp:CreatorTool>XRechnung</xmp:CreatorTool></rdf:Description>" +
+            "<rdf:Description rdf:about=\"\"><fx:DocumentType>INVOICE</fx:DocumentType><fx:DocumentFileName>factur-x.xml</fx:DocumentFileName><fx:Version>1.0</fx:Version><fx:ConformanceLevel>XRECHNUNG</fx:ConformanceLevel></rdf:Description>" +
+            "<rdf:Description rdf:about=\"\"><pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\">" +
             "<pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema><pdfaSchema:namespaceURI>" + fxNs + "</pdfaSchema:namespaceURI><pdfaSchema:prefix>fx</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq>" +
             "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentFileName</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>name of the embedded XML invoice file</pdfaProperty:description></rdf:li>" +
             "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentType</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>INVOICE</pdfaProperty:description></rdf:li>" +
