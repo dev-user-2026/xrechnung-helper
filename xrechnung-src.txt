@@ -665,19 +665,37 @@ internal static class Program
             outPids.Clear();
             foreach (var p in Process.GetProcessesByName("OUTLOOK")) { outPids.Add((uint)p.Id); p.Dispose(); }
             if (outPids.Count == 0) continue;
+
+            bool hatComposeFenster = false;
             EnumWindows((hWnd, _) =>
             {
                 if (!IsWindowVisible(hWnd)) return true;
                 GetWindowThreadProcessId(hWnd, out uint pid);
                 if (!outPids.Contains(pid)) return true;
-                var cls = new StringBuilder(64); GetClassName(hWnd, cls, cls.Capacity); string cn = cls.ToString();
-                if (cn.Equals("#32770", StringComparison.OrdinalIgnoreCase)) { PostMessage(hWnd, 0x0111, (IntPtr)7, IntPtr.Zero); return true; }
-                if (!cn.Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase)) return true;
+                var cls = new StringBuilder(64); GetClassName(hWnd, cls, cls.Capacity);
+                if (!cls.ToString().Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase)) return true;
                 var tit = new StringBuilder(256); GetWindowText(hWnd, tit, tit.Capacity); string t = tit.ToString();
                 if (t.Contains("Nachricht", StringComparison.OrdinalIgnoreCase) || t.Contains("Message", StringComparison.OrdinalIgnoreCase) || t.Contains("Unbenannt", StringComparison.OrdinalIgnoreCase))
-                    PostMessage(hWnd, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                    hatComposeFenster = true;
                 return true;
             }, IntPtr.Zero);
+
+            if (!hatComposeFenster) continue;
+            try
+            {
+                Type? t = Type.GetTypeFromProgID("Outlook.Application");
+                if (t != null)
+                {
+                    dynamic app = Activator.CreateInstance(t)!;
+                    dynamic insps = app.Inspectors;
+                    for (int i = insps.Count; i >= 1; i--)
+                    {
+                        dynamic insp = insps[i];
+                        insp.Close(1); // olDiscard = 1 (ohne Speichern-Dialog schliessen!)
+                    }
+                }
+            }
+            catch { }
         }
     }
     public static void SendeMailUeberOutlook(string an, string betreff, string body, string anhangPfad)
