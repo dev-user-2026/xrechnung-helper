@@ -372,11 +372,18 @@ internal static class Program
     private static string _connStr = "DSN=remote_ads;";
     private static string _pdfAusgabeOrdner = @"C:\scan";
     private static long _outlookBlockBisTicks;
+    private static IntPtr _vorschauHwnd;
 
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hWnd, uint gaFlags);
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -574,7 +581,7 @@ internal static class Program
 
     private static DialogResult ZeigeUeberPdc(Form dlg)
     {
-        IntPtr pdcHwnd = FindePdcFenster();
+        IntPtr pdcHwnd = (_vorschauHwnd != IntPtr.Zero && IsWindow(_vorschauHwnd) && IsWindowVisible(_vorschauHwnd)) ? _vorschauHwnd : FindePdcFenster();
         var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
         int cx = wa.Left + wa.Width / 2, cy = wa.Top + wa.Height / 2;
         if (pdcHwnd != IntPtr.Zero && GetWindowRect(pdcHwnd, out RECT r) && (r.Right - r.Left) > 200)
@@ -588,15 +595,38 @@ internal static class Program
             for (int i = 0; i < 6 && !dlg.IsDisposed && dlg.Visible; i++)
             {
                 dlg.Location = pos;
+                IntPtr fg = GetForegroundWindow();
+                uint fgTid = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out _) : 0;
+                uint myTid = GetCurrentThreadId();
+                if (fgTid != 0 && fgTid != myTid) AttachThreadInput(fgTid, myTid, true);
                 BringWindowToTop(dlg.Handle);
                 SetForegroundWindow(dlg.Handle);
                 dlg.Activate();
+                if (fgTid != 0 && fgTid != myTid) AttachThreadInput(fgTid, myTid, false);
                 await Task.Delay(150);
             }
         };
         var res = pdcHwnd != IntPtr.Zero ? dlg.ShowDialog(new Win32Owner(pdcHwnd)) : dlg.ShowDialog();
         if (pdcHwnd != IntPtr.Zero) SetForegroundWindow(pdcHwnd);
         return res;
+    }
+
+    private static IntPtr FindeTopFensterMitSystemButtons(IntPtr startHwnd)
+    {
+        const int GWL_STYLE = -16;
+        const int WS_CAPTION = 0x00C00000;
+        const int WS_SYSMENU = 0x00080000;
+        const int WS_MINIMIZEBOX = 0x00020000;
+        const int WS_MAXIMIZEBOX = 0x00010000;
+        IntPtr cur = startHwnd;
+        for (int i = 0; i < 20 && cur != IntPtr.Zero; i++)
+        {
+            int st = GetWindowLong(cur, GWL_STYLE);
+            if ((st & WS_CAPTION) == WS_CAPTION && (st & WS_SYSMENU) != 0 && ((st & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) != 0))
+                return cur;
+            cur = GetAncestor(cur, 1); // GA_PARENT
+        }
+        return GetAncestor(startHwnd, 2); // GA_ROOT
     }
 
     private static void UeberwachePdcKlicks()
@@ -616,7 +646,11 @@ internal static class Program
                     {
                         using var p = Process.GetProcessById((int)pid);
                         if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase))
+                        {
                             Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
+                            IntPtr top = FindeTopFensterMitSystemButtons(h);
+                            if (top != IntPtr.Zero) _vorschauHwnd = top;
+                        }
                     }
                     catch { }
                 }
