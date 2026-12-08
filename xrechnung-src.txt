@@ -1,3 +1,122 @@
+=== FILE: mapi32\XRechnungMapi32.cs ===
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
+
+public static class MapiExports
+{
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr LoadLibrary(string lpFileName);
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi, SetLastError = true)] static extern IntPtr GetProcAddress(IntPtr hModule, string procName);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DSendMail(IntPtr s, IntPtr u, IntPtr m, uint f, uint r);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DLogon(IntPtr u, string p, string w, uint f, uint r, out IntPtr s);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DLogoff(IntPtr s, IntPtr u, uint f, uint r);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DFree(IntPtr b);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DResolve(IntPtr s, IntPtr u, string n, uint f, uint r, out IntPtr p);
+
+    static IntPtr _real;
+    static bool IstPdc() => Process.GetCurrentProcess().ProcessName.IndexOf("PDC", StringComparison.OrdinalIgnoreCase) >= 0;
+    static IntPtr Real()
+    {
+        if (_real != IntPtr.Zero) return _real;
+        string p = (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Clients\Mail\XRechnungMapi", "RealOutlookMapi", null) as string) ?? @"C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL";
+        return _real = LoadLibrary(p);
+    }
+    static T Fn<T>(string name) where T : class => Marshal.GetDelegateForFunctionPointer(GetProcAddress(Real(), name), typeof(T)) as T;
+
+    public static uint MAPISendMail(IntPtr s, IntPtr u, IntPtr m, uint f, uint r) => IstPdc() ? 0u : Fn<DSendMail>("MAPISendMail")(s, u, m, f, r);
+    public static uint MAPISendMailW(IntPtr s, IntPtr u, IntPtr m, uint f, uint r) => IstPdc() ? 0u : Fn<DSendMail>("MAPISendMailW")(s, u, m, f, r);
+    public static uint MAPILogon(IntPtr u, string p, string w, uint f, uint r, out IntPtr s) { s = IntPtr.Zero; return IstPdc() ? 0u : Fn<DLogon>("MAPILogon")(u, p, w, f, r, out s); }
+    public static uint MAPILogoff(IntPtr s, IntPtr u, uint f, uint r) => IstPdc() ? 0u : Fn<DLogoff>("MAPILogoff")(s, u, f, r);
+    public static uint MAPIFreeBuffer(IntPtr b) => IstPdc() ? 0u : Fn<DFree>("MAPIFreeBuffer")(b);
+    public static uint MAPIResolveName(IntPtr s, IntPtr u, string n, uint f, uint r, out IntPtr p) { p = IntPtr.Zero; return IstPdc() ? 0u : Fn<DResolve>("MAPIResolveName")(s, u, n, f, r, out p); }
+}
+=== FILE: mapi32\XRechnungMapiCore.cs ===
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
+
+public static class MapiCore
+{
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibrary(string lpFileName);
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr hModule, string procName);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DSendMail(IntPtr s, IntPtr u, IntPtr m, uint f, uint r);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DLogon(IntPtr u, string p, string w, uint f, uint r, out IntPtr s);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DLogoff(IntPtr s, IntPtr u, uint f, uint r);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DFree(IntPtr b);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DResolve(IntPtr s, IntPtr u, string n, uint f, uint r, out IntPtr p);
+
+    static IntPtr _real;
+    static bool IstPdc() { return Process.GetCurrentProcess().ProcessName.IndexOf("PDC", StringComparison.OrdinalIgnoreCase) >= 0; }
+    static IntPtr Real()
+    {
+        if (_real != IntPtr.Zero) return _real;
+        string p = (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Clients\Mail\XRechnungMapi", "RealOutlookMapi", null) as string) ?? @"C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL";
+        return _real = LoadLibrary(p);
+    }
+    static T Fn<T>(string name) where T : class { return Marshal.GetDelegateForFunctionPointer(GetProcAddress(Real(), name), typeof(T)) as T; }
+
+    public static uint SendMail(IntPtr s, IntPtr u, IntPtr m, uint f, uint r) { return IstPdc() ? 0u : Fn<DSendMail>("MAPISendMail")(s, u, m, f, r); }
+    public static uint SendMailW(IntPtr s, IntPtr u, IntPtr m, uint f, uint r) { return IstPdc() ? 0u : Fn<DSendMail>("MAPISendMailW")(s, u, m, f, r); }
+    public static uint Logon(IntPtr u, string p, string w, uint f, uint r, out IntPtr s) { s = IntPtr.Zero; return IstPdc() ? 0u : Fn<DLogon>("MAPILogon")(u, p, w, f, r, out s); }
+    public static uint Logoff(IntPtr s, IntPtr u, uint f, uint r) { return IstPdc() ? 0u : Fn<DLogoff>("MAPILogoff")(s, u, f, r); }
+    public static uint FreeBuffer(IntPtr b) { return IstPdc() ? 0u : Fn<DFree>("MAPIFreeBuffer")(b); }
+    public static uint ResolveName(IntPtr s, IntPtr u, string n, uint f, uint r, out IntPtr p) { p = IntPtr.Zero; return IstPdc() ? 0u : Fn<DResolve>("MAPIResolveName")(s, u, n, f, r, out p); }
+}
+=== FILE: src\MapiProxyManager.cs ===
+using Microsoft.Win32;
+
+namespace xrechnung;
+
+internal static class MapiProxyManager
+{
+    private const string ClientKeyName = "XRechnungMapi";
+
+    public static void StelleMapiProxySicher()
+    {
+        try
+        {
+            string dllPfad = Path.Combine(AppContext.BaseDirectory, "xrechnung_mapi32.dll");
+            if (!File.Exists(dllPfad)) return;
+
+            string realOutlook = ErmittleEchteOutlookMapiDll();
+            foreach (string baseKey in new[] { @"Software\Clients\Mail", @"Software\WOW6432Node\Clients\Mail" })
+            {
+                using var mailRoot = Registry.CurrentUser.CreateSubKey(baseKey, true);
+                mailRoot?.SetValue("", ClientKeyName);
+
+                using var clientKey = Registry.CurrentUser.CreateSubKey($@"{baseKey}\{ClientKeyName}", true);
+                if (clientKey != null)
+                {
+                    clientKey.SetValue("", "XRechnung MAPI Proxy");
+                    clientKey.SetValue("DLLPath", dllPfad);
+                    clientKey.SetValue("DLLPathEx", dllPfad);
+                    if (!string.IsNullOrWhiteSpace(realOutlook))
+                        clientKey.SetValue("RealOutlookMapi", realOutlook);
+                }
+            }
+            Program.Log($"MAPI-Proxy aktiv: '{dllPfad}' (Outlook='{realOutlook}').");
+        }
+        catch (Exception ex) { Program.Log($"MAPI-Proxy Registrierung Fehler: {ex.Message}"); }
+    }
+
+    private static string ErmittleEchteOutlookMapiDll()
+    {
+        foreach (string regPfad in new[]
+        {
+            @"SOFTWARE\WOW6432Node\Clients\Mail\Microsoft Outlook",
+            @"SOFTWARE\Clients\Mail\Microsoft Outlook"
+        })
+        {
+            using var k = Registry.LocalMachine.OpenSubKey(regPfad, false);
+            string? val = (k?.GetValue("DLLPathEx") as string) ?? (k?.GetValue("DLLPath") as string);
+            if (!string.IsNullOrWhiteSpace(val) && File.Exists(val)) return val;
+        }
+        string fallback = @"C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL";
+        return File.Exists(fallback) ? fallback : "";
+    }
+}
 === FILE: src\Models.cs ===
 namespace xrechnung;
 
@@ -371,7 +490,6 @@ internal static class Program
     private static SynchronizationContext? _uiCtx;
     private static string _connStr = "DSN=remote_ads;";
     private static string _pdfAusgabeOrdner = @"C:\scan";
-    private static long _outlookBlockBisTicks;
     private static IntPtr _vorschauHwnd;
 
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
@@ -386,7 +504,6 @@ internal static class Program
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point pt);
     [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
@@ -423,9 +540,9 @@ internal static class Program
         _uiCtx = syncCtx;
 
         LadeEinstellungen();
+        MapiProxyManager.StelleMapiProxySicher();
         Task.Run(UeberwacheTempOrdner);
         Task.Run(UeberwachePdcKlicks);
-        Task.Run(BlockiereUngewolltesOutlook);
 
         Application.Run();
     }
@@ -508,7 +625,6 @@ internal static class Program
             if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) return;
 
             verarbeitet = true;
-            Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
             Log($"Verarbeite Rechnung '{pdfDaten.RechnungsNummer}' aus '{Path.GetFileName(pfad)}'.");
 
             var repo = new PdC54AdsRepository(_connStr);
@@ -610,7 +726,6 @@ internal static class Program
 
     public static async Task StarteOutlookImHintergrundAsync(Form dlg)
     {
-        Interlocked.Exchange(ref _outlookBlockBisTicks, 0);
         if (!IstOutlookAktiv()) Process.Start(new ProcessStartInfo("outlook.exe") { UseShellExecute = true });
         for (int i = 0; i < 40; i++)
         {
@@ -622,6 +737,7 @@ internal static class Program
         await Task.Delay(400);
         if (!dlg.IsDisposed) HolePdcKetteNachVorne(dlg);
     }
+
     private static IntPtr FindeTopFensterMitSystemButtons(IntPtr startHwnd)
     {
         const int GWL_STYLE = -16, WS_CAPTION = 0x00C00000, WS_SYSMENU = 0x00080000, WS_MINIMIZEBOX = 0x00020000, WS_MAXIMIZEBOX = 0x00010000;
@@ -648,59 +764,15 @@ internal static class Program
                 if (h != IntPtr.Zero)
                 {
                     GetWindowThreadProcessId(h, out uint pid);
-                    try { using var p = Process.GetProcessById((int)pid); if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase)) { Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks); IntPtr top = FindeTopFensterMitSystemButtons(h); if (top != IntPtr.Zero) _vorschauHwnd = top; } } catch { }
+                    try { using var p = Process.GetProcessById((int)pid); if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase)) { IntPtr top = FindeTopFensterMitSystemButtons(h); if (top != IntPtr.Zero) _vorschauHwnd = top; } } catch { }
                 }
             }
             warUnten = unten;
         }
     }
 
-    private static void BlockiereUngewolltesOutlook()
-    {
-        var outPids = new HashSet<uint>();
-        while (true)
-        {
-            Thread.Sleep(25);
-            if (DateTime.UtcNow.Ticks >= Interlocked.Read(ref _outlookBlockBisTicks)) continue;
-            outPids.Clear();
-            foreach (var p in Process.GetProcessesByName("OUTLOOK")) { outPids.Add((uint)p.Id); p.Dispose(); }
-            if (outPids.Count == 0) continue;
-
-            bool hatComposeFenster = false;
-            EnumWindows((hWnd, _) =>
-            {
-                if (!IsWindowVisible(hWnd)) return true;
-                GetWindowThreadProcessId(hWnd, out uint pid);
-                if (!outPids.Contains(pid)) return true;
-                var cls = new StringBuilder(64); GetClassName(hWnd, cls, cls.Capacity);
-                if (!cls.ToString().Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase)) return true;
-                var tit = new StringBuilder(256); GetWindowText(hWnd, tit, tit.Capacity); string t = tit.ToString();
-                if (t.Contains("Nachricht", StringComparison.OrdinalIgnoreCase) || t.Contains("Message", StringComparison.OrdinalIgnoreCase) || t.Contains("Unbenannt", StringComparison.OrdinalIgnoreCase))
-                    hatComposeFenster = true;
-                return true;
-            }, IntPtr.Zero);
-
-            if (!hatComposeFenster) continue;
-            try
-            {
-                Type? t = Type.GetTypeFromProgID("Outlook.Application");
-                if (t != null)
-                {
-                    dynamic app = Activator.CreateInstance(t)!;
-                    dynamic insps = app.Inspectors;
-                    for (int i = insps.Count; i >= 1; i--)
-                    {
-                        dynamic insp = insps[i];
-                        insp.Close(1); // olDiscard = 1 (ohne Speichern-Dialog schliessen!)
-                    }
-                }
-            }
-            catch { }
-        }
-    }
     public static void SendeMailUeberOutlook(string an, string betreff, string body, string anhangPfad)
     {
-        Interlocked.Exchange(ref _outlookBlockBisTicks, 0);
         Type? t = Type.GetTypeFromProgID("Outlook.Application");
         if (t == null) throw new InvalidOperationException("Microsoft Outlook ist nicht installiert.");
         dynamic app = Activator.CreateInstance(t)!;
@@ -1145,6 +1217,8 @@ public static class XRechnungValidatorClient
   </ItemGroup>
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <None Include="xrechnung_mapi32.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="xrechnung_mapi_core32.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="PDFsharp" Version="6.1.1" />
