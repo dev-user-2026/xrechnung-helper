@@ -346,6 +346,7 @@ public static partial class PdfRechnungsService
 
             var fs = new PdfDictionary(doc);
             fs.Elements.SetName("/Type", "/Filespec");
+            fs.Elements.SetName("/Subtype", "/text#2Fxml");
             fs.Elements.SetString("/F", xmlName);
             fs.Elements.SetString("/UF", xmlName);
             fs.Elements.SetString("/Desc", "Factur-X / XRechnung 3.0 XML");
@@ -443,6 +444,36 @@ public static partial class PdfRechnungsService
         doc.Internals.AddObject(ff);
         desc.Elements.SetReference("/FontFile2", ff);
         if (font.Elements.GetName("/Subtype") == "/Type1") font.Elements.SetName("/Subtype", "/TrueType");
+        font.Elements.SetInteger("/FirstChar", 32);
+        font.Elements.SetInteger("/LastChar", 255);
+        var widths = new PdfArray(doc);
+        foreach (int w in LeseTtfBreiten(ttf)) widths.Elements.Add(new PdfInteger(w));
+        font.Elements.SetObject("/Widths", widths);
+    }
+
+    private static int[] LeseTtfBreiten(byte[] ttf)
+    {
+        ushort U16(int o) => (ushort)((ttf[o] << 8) | ttf[o + 1]);
+        uint U32(int o) => (uint)((ttf[o] << 24) | (ttf[o + 1] << 16) | (ttf[o + 2] << 8) | ttf[o + 3]);
+        var tabs = new Dictionary<string, int>();
+        int num = U16(4);
+        for (int i = 0; i < num; i++) tabs[Encoding.ASCII.GetString(ttf, 12 + i * 16, 4)] = (int)U32(12 + i * 16 + 8);
+        int upm = U16(tabs["head"] + 18), nHm = U16(tabs["hhea"] + 34), hmtx = tabs["hmtx"], cmap = tabs["cmap"], sub = 0;
+        for (int i = 0; i < U16(cmap + 2); i++) if (U16(cmap + 4 + i * 8 + 2) is 1 or 3) { sub = cmap + (int)U32(cmap + 4 + i * 8 + 4); break; }
+        int segs = U16(sub + 6) / 2, endP = sub + 14, startP = endP + segs * 2 + 2, deltaP = startP + segs * 2, rangeP = deltaP + segs * 2;
+        var res = new int[224];
+        for (int ch = 32; ch <= 255; ch++)
+        {
+            int gid = 0;
+            for (int s = 0; s < segs; s++)
+            {
+                int e = U16(endP + s * 2), st = U16(startP + s * 2);
+                if (ch >= st && ch <= e) { int ro = U16(rangeP + s * 2), dl = (short)U16(deltaP + s * 2); gid = ro == 0 ? ((ch + dl) & 0xFFFF) : U16(rangeP + s * 2 + ro + (ch - st) * 2); break; }
+            }
+            int aw = gid < nHm ? U16(hmtx + gid * 4) : U16(hmtx + (nHm - 1) * 4);
+            res[ch - 32] = (int)Math.Round(aw * 1000.0 / upm);
+        }
+        return res;
     }
     private static string BaueFacturXXmp()
     {
@@ -456,18 +487,14 @@ public static partial class PdfRechnungsService
         string dcNs = U("purl.org", "dc/elements/1.1") + "/";
         string pdfNs = U("https://adobe.com", "pdf/1.3") + "/";
         string fxNs = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";
-        return "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"" + rdfNs + "\">" +
-            "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"" + idNs + "\"><pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description>" +
-            "<rdf:Description rdf:about=\"\" xmlns:dc=\"" + dcNs + "\"><dc:format>application/pdf</dc:format></rdf:Description>" +
-            "<rdf:Description rdf:about=\"\" xmlns:pdf=\"" + pdfNs + "\"><pdf:Producer>PDFsharp / XRechnung</pdf:Producer></rdf:Description>" +
-            "<rdf:Description rdf:about=\"\" xmlns:xmp=\"" + xmpNs + "\"><xmp:CreateDate>" + iso + "</xmp:CreateDate><xmp:ModifyDate>" + iso + "</xmp:ModifyDate><xmp:CreatorTool>XRechnung</xmp:CreatorTool></rdf:Description>" +
-            "<rdf:Description rdf:about=\"\" xmlns:fx=\"" + fxNs + "\"><fx:DocumentType>INVOICE</fx:DocumentType><fx:DocumentFileName>factur-x.xml</fx:DocumentFileName><fx:Version>1.0</fx:Version><fx:ConformanceLevel>XRECHNUNG</fx:ConformanceLevel></rdf:Description>" +
-            "<rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\"><pdfaExtension:schemas><rdf:Bag>" +
-            "<rdf:li rdf:parseType=\"Resource\"><pdfaSchema:schema>PDF/A Identification Schema</pdfaSchema:schema><pdfaSchema:namespaceURI>" + idNs + "</pdfaSchema:namespaceURI><pdfaSchema:prefix>pdfaid</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq>" +
-            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>part</pdfaProperty:name><pdfaProperty:valueType>Integer</pdfaProperty:valueType><pdfaProperty:category>internal</pdfaProperty:category><pdfaProperty:description>Part of PDF/A standard</pdfaProperty:description></rdf:li>" +
-            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>conformance</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>internal</pdfaProperty:category><pdfaProperty:description>Conformance level of PDF/A standard</pdfaProperty:description></rdf:li>" +
-            "</rdf:Seq></pdfaSchema:property></rdf:li>" +
-            "<rdf:li rdf:parseType=\"Resource\"><pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema><pdfaSchema:namespaceURI>" + fxNs + "</pdfaSchema:namespaceURI><pdfaSchema:prefix>fx</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq>" +
+        return "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"" + rdfNs + "\" xmlns:pdfaid=\"" + idNs + "\" xmlns:dc=\"" + dcNs + "\" xmlns:pdf=\"" + pdfNs + "\" xmlns:xmp=\"" + xmpNs + "\" xmlns:fx=\"" + fxNs + "\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\">" +
+            "<rdf:Description rdf:about=\"\"><pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description>" +
+            "<rdf:Description rdf:about=\"\"><dc:format>application/pdf</dc:format></rdf:Description>" +
+            "<rdf:Description rdf:about=\"\"><pdf:Producer>PDFsharp / XRechnung</pdf:Producer></rdf:Description>" +
+            "<rdf:Description rdf:about=\"\"><xmp:CreateDate>" + iso + "</xmp:CreateDate><xmp:ModifyDate>" + iso + "</xmp:ModifyDate><xmp:CreatorTool>XRechnung</xmp:CreatorTool></rdf:Description>" +
+            "<rdf:Description rdf:about=\"\"><fx:DocumentType>INVOICE</fx:DocumentType><fx:DocumentFileName>factur-x.xml</fx:DocumentFileName><fx:Version>1.0</fx:Version><fx:ConformanceLevel>XRECHNUNG</fx:ConformanceLevel></rdf:Description>" +
+            "<rdf:Description rdf:about=\"\"><pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\">" +
+            "<pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema><pdfaSchema:namespaceURI>" + fxNs + "</pdfaSchema:namespaceURI><pdfaSchema:prefix>fx</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq>" +
             "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentFileName</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>name of the embedded XML invoice file</pdfaProperty:description></rdf:li>" +
             "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentType</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>INVOICE</pdfaProperty:description></rdf:li>" +
             "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>Version</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The actual version of the ZUGFeRD data</pdfaProperty:description></rdf:li>" +
