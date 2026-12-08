@@ -747,6 +747,7 @@ internal static class Program
         { cx = (r.Left + r.Right) / 2; cy = (r.Top + r.Bottom) / 2; }
         var pos = new Point(Math.Max(20, cx - dlg.Width / 2), Math.Max(20, cy - dlg.Height / 2));
         dlg.StartPosition = FormStartPosition.Manual;
+        dlg.TopMost = true;
         dlg.Load += (_, _) => dlg.Location = pos;
         dlg.Shown += (_, _) =>
         {
