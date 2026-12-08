@@ -403,7 +403,6 @@ internal static class Program
         public uint TSSessionId;
         [MarshalAs(UnmanagedType.Bool)] public bool bRestartable;
     }
-
     [STAThread]
     public static void Main(string[] args)
     {
@@ -455,6 +454,7 @@ internal static class Program
         }
         catch (Exception ex) { Log($"Settings Fehler: {ex.Message}"); }
     }
+
     private static void UeberwacheTempOrdner()
     {
         string tempDir = Path.GetTempPath();
@@ -473,13 +473,10 @@ internal static class Program
             if (_erledigt.TryGetValue(p, out var t) && (DateTime.UtcNow - t).TotalSeconds < 2) return;
             Task.Run(() => VerarbeitePdf(p));
         }
-        fsw.Created += Handle;
-        fsw.Changed += Handle;
-        fsw.Renamed += (s, e) => Handle(s, e);
+        fsw.Created += Handle; fsw.Changed += Handle; fsw.Renamed += (s, e) => Handle(s, e);
         Log($"Temp-Watcher aktiv: {tempDir}");
         Thread.Sleep(Timeout.Infinite);
     }
-
     private static void VerarbeitePdf(string pfad)
     {
         if (!_aktiv.TryAdd(pfad, 0)) return;
@@ -636,7 +633,6 @@ internal static class Program
             }, IntPtr.Zero);
         }
     }
-
     public static void SendeMailUeberOutlook(string an, string betreff, string body, string anhangPfad)
     {
         Interlocked.Exchange(ref _outlookBlockBisTicks, 0);
@@ -694,7 +690,14 @@ internal static class Program
             if (RmGetList(session, out needed, ref count, null, ref reasons) == 234 && needed > 0)
             {
                 var infos = new RM_PROCESS_INFO[needed]; count = needed;
-                if (RmGetList(session, out needed, ref count, infos, ref reasons) == 0 && count > 0) return infos[0].strAppName;
+                if (RmGetList(session, out needed, ref count, infos, ref reasons) == 0 && count > 0)
+                {
+                    var apps = infos.Take((int)count)
+                        .Select(i => i.strAppName?.Trim())
+                        .Where(n => !string.IsNullOrWhiteSpace(n))
+                        .Distinct(StringComparer.OrdinalIgnoreCase);
+                    return string.Join(", ", apps);
+                }
             }
         }
         catch { }
