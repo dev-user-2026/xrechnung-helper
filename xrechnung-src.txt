@@ -728,13 +728,14 @@ internal static class Program
 
     public static void HolePdcKetteNachVorne(Form? dlg = null)
     {
-        IntPtr vorschau = (_vorschauHwnd != IntPtr.Zero && IsWindow(_vorschauHwnd) && IsWindowVisible(_vorschauHwnd)) ? _vorschauHwnd : FindePdcFenster();
-        IntPtr main = vorschau != IntPtr.Zero ? GetWindow(vorschau, 4) : IntPtr.Zero;
-        if (main == IntPtr.Zero) main = FindePdcFenster();
-        if (main != IntPtr.Zero) { SetWindowPos(main, IntPtr.Zero, 0, 0, 0, 0, 0x0043); SetForegroundWindow(main); }
-        if (vorschau != IntPtr.Zero && vorschau != main) { SetWindowPos(vorschau, IntPtr.Zero, 0, 0, 0, 0, 0x0043); SetForegroundWindow(vorschau); }
         if (dlg != null && !dlg.IsDisposed && dlg.Visible)
-        { SetWindowPos(dlg.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0043); BringWindowToTop(dlg.Handle); SetForegroundWindow(dlg.Handle); dlg.Activate(); }
+        {
+            SetWindowPos(dlg.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0003);
+            SetWindowPos(dlg.Handle, new IntPtr(-2), 0, 0, 0, 0, 0x0003);
+            BringWindowToTop(dlg.Handle);
+            SetForegroundWindow(dlg.Handle);
+            dlg.Activate();
+        }
     }
 
     private static DialogResult ZeigeUeberPdc(Form dlg)
