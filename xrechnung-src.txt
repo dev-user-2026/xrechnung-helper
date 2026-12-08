@@ -713,121 +713,46 @@ public class FehlerDialog : Form
 {
     public FehlerDialog(string titel, List<FehlerEintrag> fehler)
     {
-        Text = titel;
-        Width = 600;
-        Height = 360;
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        BackColor = Color.White;
-
+        Text = titel; Width = 600; Height = 360;
+        FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; BackColor = Color.White;
         var rahmen = new Panel { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, BackColor = Color.White };
         var header = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = Color.FromArgb(198, 40, 40) };
-        header.Controls.Add(new Label
-        {
-            Text = titel,
-            ForeColor = Color.White,
-            Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(14, 0, 14, 0)
-        });
-
-        var box = new TextBox
-        {
-            Multiline = true,
-            ReadOnly = true,
-            ScrollBars = ScrollBars.Vertical,
-            BorderStyle = BorderStyle.None,
-            BackColor = Color.FromArgb(255, 245, 245),
-            ForeColor = Color.FromArgb(140, 20, 20),
-            Font = new Font("Segoe UI", 9.5f),
-            Dock = DockStyle.Fill,
-            Text = string.Join(Environment.NewLine + Environment.NewLine, fehler.Select(f => $"[{f.Quelle}] {f.Meldung}"))
-        };
-
+        header.Controls.Add(new Label { Text = titel, ForeColor = Color.White, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(14, 0, 14, 0) });
+        var box = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Color.FromArgb(255, 245, 245), ForeColor = Color.FromArgb(140, 20, 20), Font = new Font("Segoe UI", 9.5f), Dock = DockStyle.Fill, Text = string.Join(Environment.NewLine + Environment.NewLine, fehler.Select(f => $"[{f.Quelle}] {f.Meldung}")) };
         var pnlBody = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
         pnlBody.Controls.Add(box);
-
         var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(245, 247, 250) };
         var btnOk = new Button { Text = "OK", Width = 100, Height = 32, Left = 480, Top = 10, DialogResult = DialogResult.OK };
         footer.Controls.Add(btnOk);
-
         rahmen.Controls.AddRange([pnlBody, footer, header]);
-        Controls.Add(rahmen);
-        AcceptButton = btnOk;
-        CancelButton = btnOk;
+        Controls.Add(rahmen); AcceptButton = btnOk; CancelButton = btnOk;
     }
 }
 
 public class UeberschreibenDialog : Form
 {
     public bool SollUeberschreiben { get; private set; }
-
     public UeberschreibenDialog(string zielPfad, Func<string, string>? ermittleSperre = null)
     {
-        Text = "Datei existiert bereits";
-        Width = 520;
-        Height = 250;
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        BackColor = Color.White;
-
+        Text = "Datei existiert bereits"; Width = 520; Height = 250;
+        FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; BackColor = Color.White;
         var rahmen = new Panel { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, BackColor = Color.White };
         var header = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = Color.FromArgb(43, 87, 154) };
-        header.Controls.Add(new Label
-        {
-            Text = "XRechnung existiert bereits",
-            ForeColor = Color.White,
-            Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(14, 0, 14, 0)
-        });
-
-        var lblInfo = new Label
-        {
-            Left = 18,
-            Top = 58,
-            Width = 480,
-            Height = 76,
-            Font = new Font("Segoe UI", 9.5f),
-            Text = $"Die Datei existiert bereits:\n{zielPfad}\n\nSoll die bestehende XRechnung überschrieben werden?"
-        };
-
-        var lblWarn = new Label
-        {
-            Left = 18,
-            Top = 138,
-            Width = 480,
-            Height = 36,
-            Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(198, 40, 40),
-            Visible = false
-        };
-
+        header.Controls.Add(new Label { Text = "XRechnung existiert bereits", ForeColor = Color.White, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(14, 0, 14, 0) });
+        var lblInfo = new Label { Left = 18, Top = 58, Width = 480, Height = 76, Font = new Font("Segoe UI", 9.5f), Text = $"Die Datei existiert bereits:\n{zielPfad}\n\nSoll die bestehende XRechnung überschrieben werden?" };
+        var lblWarn = new Label { Left = 18, Top = 138, Width = 480, Height = 36, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = Color.FromArgb(198, 40, 40), Visible = false };
         var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(245, 247, 250) };
         var btnJa = new Button { Text = "Ja", Width = 96, Height = 32, Left = 296, Top = 10 };
         var btnNein = new Button { Text = "Nein", Width = 96, Height = 32, Left = 402, Top = 10, DialogResult = DialogResult.Cancel };
-
         btnJa.Click += (_, _) =>
         {
             string sperre = ermittleSperre?.Invoke(zielPfad) ?? "";
-            if (!string.IsNullOrEmpty(sperre))
-            {
-                lblWarn.Text = $"Datei ist gesperrt durch '{sperre}'. Bitte schließen und erneut versuchen.";
-                lblWarn.Visible = true;
-                return;
-            }
-            SollUeberschreiben = true;
-            DialogResult = DialogResult.OK;
-            Close();
+            if (!string.IsNullOrEmpty(sperre)) { lblWarn.Text = $"Datei ist gesperrt durch '{sperre}'. Bitte schließen und erneut versuchen."; lblWarn.Visible = true; return; }
+            SollUeberschreiben = true; DialogResult = DialogResult.OK; Close();
         };
-
         footer.Controls.AddRange([btnJa, btnNein]);
         rahmen.Controls.AddRange([lblInfo, lblWarn, footer, header]);
-        Controls.Add(rahmen);
-        AcceptButton = btnJa;
-        CancelButton = btnNein;
+        Controls.Add(rahmen); AcceptButton = btnJa; CancelButton = btnNein;
     }
 }
 public class ValidierungsDialog : Form
@@ -835,44 +760,26 @@ public class ValidierungsDialog : Form
     public bool IstValidiert { get; private set; }
     private float _winkel;
     private readonly System.Windows.Forms.Timer _spinTimer;
-
     public ValidierungsDialog(string pdfPfad)
     {
-        Text = "XRechnung-Validierung";
-        Width = 540;
-        Height = 320;
-        FormBorderStyle = FormBorderStyle.None;
-        ShowInTaskbar = false;
-        BackColor = Color.White;
-        DoubleBuffered = true;
-
+        Text = "XRechnung-Validierung"; Width = 540; Height = 320;
+        FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; BackColor = Color.White; DoubleBuffered = true;
         var rahmen = new Panel { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, BackColor = Color.White };
         var header = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = Color.FromArgb(43, 87, 154) };
         var lblHeader = new Label { Text = "XRechnung-Validierung", ForeColor = Color.White, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(14, 0, 14, 0) };
         header.Controls.Add(lblHeader);
-
         var spinner = new PictureBox { Width = 54, Height = 54, Left = 243, Top = 82, BackColor = Color.White };
-        spinner.Paint += (_, e) =>
-        {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var pen = new Pen(Color.FromArgb(43, 87, 154), 4.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-            e.Graphics.DrawArc(pen, 6, 6, 42, 42, _winkel, 270);
-        };
-
+        spinner.Paint += (_, e) => { e.Graphics.SmoothingMode = SmoothingMode.AntiAlias; using var pen = new Pen(Color.FromArgb(43, 87, 154), 4.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round }; e.Graphics.DrawArc(pen, 6, 6, 42, 42, _winkel, 270); };
         var lblStatus = new Label { Left = 20, Top = 148, Width = 498, Height = 28, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 10f), Text = "XRechnung wird geprüft..." };
         var txtFehler = new TextBox { Left = 18, Top = 58, Width = 502, Height = 192, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle, BackColor = Color.FromArgb(255, 245, 245), ForeColor = Color.FromArgb(140, 20, 20), Font = new Font("Segoe UI", 9.5f), Visible = false };
         var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(245, 247, 250) };
         var btnAbbruch = new Button { Text = "Abbruch", Width = 104, Height = 32, Left = 416, Top = 10, Enabled = false, DialogResult = DialogResult.Cancel };
         footer.Controls.Add(btnAbbruch);
-
         rahmen.Controls.AddRange([spinner, lblStatus, txtFehler, footer, header]);
-        Controls.Add(rahmen);
-        CancelButton = btnAbbruch;
-
+        Controls.Add(rahmen); CancelButton = btnAbbruch;
         _spinTimer = new System.Windows.Forms.Timer { Interval = 16 };
         _spinTimer.Tick += (_, _) => { _winkel = (_winkel + 7f) % 360f; spinner.Invalidate(); };
         FormClosed += (_, _) => _spinTimer.Dispose();
-
         Shown += async (_, _) =>
         {
             _spinTimer.Start();
@@ -881,17 +788,11 @@ public class ValidierungsDialog : Form
             var (ok, errs) = await valTask;
             _spinTimer.Stop();
             if (IsDisposed) return;
-
             if (ok) { IstValidiert = true; DialogResult = DialogResult.OK; Close(); return; }
-
-            header.BackColor = Color.FromArgb(198, 40, 40);
-            lblHeader.Text = "XRechnung-Validierung fehlgeschlagen";
-            spinner.Visible = false;
-            lblStatus.Visible = false;
+            header.BackColor = Color.FromArgb(198, 40, 40); lblHeader.Text = "XRechnung-Validierung fehlgeschlagen";
+            spinner.Visible = false; lblStatus.Visible = false;
             txtFehler.Text = string.Join(Environment.NewLine + Environment.NewLine, errs);
-            txtFehler.Visible = true;
-            btnAbbruch.Enabled = true;
-            btnAbbruch.Focus();
+            txtFehler.Visible = true; btnAbbruch.Enabled = true; btnAbbruch.Focus();
         };
     }
 }
@@ -899,22 +800,12 @@ public class ValidierungsDialog : Form
 public class MailProxyDialog : Form
 {
     public bool WurdeGesendet { get; private set; }
-    private readonly TextBox _txtAn;
-    private readonly TextBox _txtBetreff;
-    private readonly TextBox _txtBody;
+    private readonly TextBox _txtAn, _txtBetreff, _txtBody;
     private readonly Label _lblWarn;
-
     public MailProxyDialog(string empfaenger, string betreff, string body, string anhangPfad, string zielPfad, Func<string, string>? ermittleSperre = null)
     {
-        Text = $"{betreff} - Nachricht (HTML)";
-        Width = 680;
-        Height = 470;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        ShowInTaskbar = false;
-        BackColor = Color.White;
-
+        Text = $"{betreff} - Nachricht (HTML)"; Width = 680; Height = 470;
+        FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false; BackColor = Color.White;
         var btnSenden = new Button { Text = "Senden", Left = 16, Top = 14, Width = 86, Height = 76, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), BackColor = Color.FromArgb(43, 87, 154), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
         var lblAn = new Label { Text = "An...", Left = 116, Top = 16, Width = 68, Height = 24, TextAlign = ContentAlignment.MiddleLeft };
         _txtAn = new TextBox { Left = 188, Top = 15, Width = 464, Text = empfaenger, Font = new Font("Segoe UI", 9.5f) };
@@ -923,34 +814,18 @@ public class MailProxyDialog : Form
         var lblAnhang = new Label { Text = "Angefügt:", Left = 116, Top = 76, Width = 68, Height = 24, TextAlign = ContentAlignment.MiddleLeft };
         long kb = File.Exists(anhangPfad) ? Math.Max(1, (new FileInfo(anhangPfad).Length + 1023) / 1024) : 0;
         var txtAnhang = new TextBox { Left = 188, Top = 75, Width = 464, ReadOnly = true, BackColor = Color.FromArgb(245, 247, 250), Text = $"{Path.GetFileName(anhangPfad)} ({kb} KB)" };
-
         _txtBody = new TextBox { Left = 16, Top = 112, Width = 636, Height = 250, Multiline = true, ScrollBars = ScrollBars.Vertical, Font = new Font("Segoe UI", 10f), Text = body.Replace("\n", Environment.NewLine) };
         _lblWarn = new Label { Left = 16, Top = 368, Width = 520, Height = 36, ForeColor = Color.FromArgb(198, 40, 40), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), Visible = false };
         var btnAbbruch = new Button { Text = "Abbrechen", Left = 552, Top = 372, Width = 100, Height = 32, DialogResult = DialogResult.Cancel };
-
         btnSenden.Click += (_, _) =>
         {
             string sperre = ermittleSperre?.Invoke(zielPfad) ?? "";
             if (!string.IsNullOrEmpty(sperre)) { _lblWarn.Text = $"Zieldatei ist gesperrt durch '{sperre}'. Bitte schließen und erneut senden."; _lblWarn.Visible = true; return; }
-            try
-            {
-                string? dir = Path.GetDirectoryName(zielPfad);
-                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                File.Copy(anhangPfad, zielPfad, true);
-            }
-            catch (IOException)
-            {
-                string app = ermittleSperre?.Invoke(zielPfad) ?? "ein anderes Programm";
-                _lblWarn.Text = $"Zieldatei ist gesperrt durch '{app}'. Bitte schließen und erneut senden.";
-                _lblWarn.Visible = true;
-                return;
-            }
+            try { string? dir = Path.GetDirectoryName(zielPfad); if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir); File.Copy(anhangPfad, zielPfad, true); }
+            catch (IOException) { string app = ermittleSperre?.Invoke(zielPfad) ?? "ein anderes Programm"; _lblWarn.Text = $"Zieldatei ist gesperrt durch '{app}'. Bitte schließen und erneut senden."; _lblWarn.Visible = true; return; }
             Program.SendeMailUeberOutlook(_txtAn.Text.Trim(), _txtBetreff.Text.Trim(), _txtBody.Text, zielPfad);
-            WurdeGesendet = true;
-            DialogResult = DialogResult.OK;
-            Close();
+            WurdeGesendet = true; DialogResult = DialogResult.OK; Close();
         };
-
         Controls.AddRange([btnSenden, lblAn, _txtAn, lblBetreff, _txtBetreff, lblAnhang, txtAnhang, _txtBody, _lblWarn, btnAbbruch]);
         CancelButton = btnAbbruch;
     }
