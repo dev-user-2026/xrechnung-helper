@@ -490,31 +490,34 @@ namespace xrechnung;
 internal static class Program
 {
     private static readonly ConcurrentDictionary<string, byte> _aktiv = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, DateTime> _erledigt = new(StringComparer.OrdinalIgnoreCase);
     private static readonly string _logPfad = ErmittleLogPfad();
     private static SynchronizationContext? _uiCtx;
     private static string _connStr = "DSN=remote_ads;";
     private static string _pdfAusgabeOrdner = @"C:\scan";
     private static IntPtr _vorschauHwnd;
+    private delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
+    private static LowLevelMouseProc? _mouseHookProc;
 
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
-    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hWnd, uint gaFlags);
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] private static extern int SetWindowLong32(IntPtr hWnd, int nIndex, int dwNewLong);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point pt);
+    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
+    [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? lpModuleName);
     [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] private struct MSLLHOOKSTRUCT { public Point pt; public uint mouseData, flags, time; public IntPtr dwExtraInfo; }
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-
     [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmStartSession(out uint pSessionHandle, int dwSessionFlags, string strSessionKey);
     [DllImport("rstrtmgr.dll")] private static extern int RmEndSession(uint pSessionHandle);
     [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmRegisterResources(uint pSessionHandle, uint nFiles, string[] rgsFilenames, uint nApplications, IntPtr rgApplications, uint nServices, string[]? rgsServiceNames);
@@ -531,6 +534,13 @@ internal static class Program
         public uint TSSessionId;
         [MarshalAs(UnmanagedType.Bool)] public bool bRestartable;
     }
+
+    private static void SetOwner(IntPtr hWnd, IntPtr owner)
+    {
+        if (IntPtr.Size == 8) SetWindowLongPtr64(hWnd, -8, owner);
+        else SetWindowLong32(hWnd, -8, owner.ToInt32());
+    }
+
     [STAThread]
     public static void Main(string[] args)
     {
@@ -551,7 +561,6 @@ internal static class Program
 
         Application.Run();
     }
-
     private static string ErmittleLogPfad()
     {
         var d = new DirectoryInfo(AppContext.BaseDirectory);
@@ -610,14 +619,7 @@ internal static class Program
         while (true)
         {
             Thread.Sleep(200);
-            try
-            {
-                foreach (string p in Directory.EnumerateFiles(tempDir, "*.pdf"))
-                {
-                    if (Path.GetFileName(p).StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase)) continue;
-                    Task.Run(() => VerarbeitePdf(p));
-                }
-            }
+            try { foreach (string p in Directory.EnumerateFiles(tempDir, "*.pdf")) if (!Path.GetFileName(p).StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase)) Task.Run(() => VerarbeitePdf(p)); }
             catch { }
         }
     }
@@ -671,7 +673,6 @@ internal static class Program
                 AufUiThread(() => { using var f = new FehlerDialog("Fehler beim Erzeugen der XRechnung", fehler); ZeigeUeberPdc(f); });
                 return;
             }
-
             string saubereRgNr = string.Concat(dbR.RechnungsNummer.Split(Path.GetInvalidFileNameChars())).Trim();
             string zielName = string.IsNullOrWhiteSpace(saubereRgNr) ? Path.GetFileName(pfad) : $"{saubereRgNr}.pdf";
             string basisOrdner = !string.IsNullOrWhiteSpace(_pdfAusgabeOrdner) ? _pdfAusgabeOrdner.TrimEnd('\\') : @"C:\scan";
@@ -734,23 +735,21 @@ internal static class Program
 
     private static DialogResult ZeigeUeberPdc(Form dlg)
     {
-        IntPtr pdcHwnd = (_vorschauHwnd != IntPtr.Zero && IsWindow(_vorschauHwnd) && IsWindowVisible(_vorschauHwnd)) ? _vorschauHwnd : FindePdcFenster();
+        if (_vorschauHwnd == IntPtr.Zero || !IsWindow(_vorschauHwnd) || !IsWindowVisible(_vorschauHwnd))
+            throw new InvalidOperationException($"Druckvorschau-Handle ungueltig (_vorschauHwnd=0x{_vorschauHwnd.ToInt64():X}).");
+        IntPtr vorschauHwnd = _vorschauHwnd;
         var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
         int cx = wa.Left + wa.Width / 2, cy = wa.Top + wa.Height / 2;
-        if (pdcHwnd != IntPtr.Zero && GetWindowRect(pdcHwnd, out RECT r) && (r.Right - r.Left) > 200)
+        if (GetWindowRect(vorschauHwnd, out RECT r) && (r.Right - r.Left) > 200)
         { cx = (r.Left + r.Right) / 2; cy = (r.Top + r.Bottom) / 2; }
         var pos = new Point(Math.Max(20, cx - dlg.Width / 2), Math.Max(20, cy - dlg.Height / 2));
         dlg.StartPosition = FormStartPosition.Manual;
-        dlg.ShowInTaskbar = true;
-        dlg.Load += (_, _) => dlg.Location = pos;
-        dlg.Shown += (_, _) =>
-        {
-            if (dlg.IsDisposed || !dlg.Visible) return;
-            dlg.Location = pos;
-            HolePdcKetteNachVorne(dlg);
-        };
+        dlg.ShowInTaskbar = false;
+        dlg.Load += (_, _) => { dlg.Location = pos; SetOwner(dlg.Handle, vorschauHwnd); };
+        dlg.Shown += (_, _) => { if (!dlg.IsDisposed && dlg.Visible) { dlg.Location = pos; HolePdcKetteNachVorne(dlg); } };
         return dlg.ShowDialog();
     }
+
     public static bool IstOutlookAktiv() => Process.GetProcessesByName("OUTLOOK").Length > 0;
 
     public static async Task StarteOutlookImHintergrundAsync(Form dlg)
@@ -782,22 +781,22 @@ internal static class Program
 
     private static void UeberwachePdcKlicks()
     {
-        bool warUnten = false;
-        while (true)
+        _mouseHookProc = (nCode, wParam, lParam) =>
         {
-            Thread.Sleep(25);
-            bool unten = (GetAsyncKeyState(0x01) & 0x8000) != 0;
-            if (unten && !warUnten)
+            if (nCode >= 0 && wParam == (IntPtr)0x0202)
             {
-                IntPtr h = WindowFromPoint(Cursor.Position);
+                var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+                IntPtr h = WindowFromPoint(info.pt);
                 if (h != IntPtr.Zero)
                 {
                     GetWindowThreadProcessId(h, out uint pid);
                     try { using var p = Process.GetProcessById((int)pid); if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase)) { IntPtr top = FindeTopFensterMitSystemButtons(h); if (top != IntPtr.Zero) _vorschauHwnd = top; } } catch { }
                 }
             }
-            warUnten = unten;
-        }
+            return CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
+        };
+        SetWindowsHookEx(14, _mouseHookProc, GetModuleHandle(null), 0);
+        Application.Run();
     }
 
     public static void SendeMailUeberOutlook(string an, string betreff, string body, string anhangPfad)
@@ -812,31 +811,6 @@ internal static class Program
         if (!string.IsNullOrWhiteSpace(anhangPfad) && File.Exists(anhangPfad))
             mail.Attachments.Add(anhangPfad);
         mail.Send();
-    }
-
-    private static IntPtr FindePdcFenster()
-    {
-        var pids = Process.GetProcesses().Where(p => p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase)).Select(p => (uint)p.Id).ToHashSet();
-        if (pids.Count == 0) return IntPtr.Zero;
-        IntPtr vorschau = IntPtr.Zero, fallback = IntPtr.Zero;
-        EnumWindows((hWnd, _) =>
-        {
-            if (!IsWindowVisible(hWnd) || GetWindow(hWnd, 4) != IntPtr.Zero) return true;
-            GetWindowThreadProcessId(hWnd, out uint pid);
-            if (pids.Contains(pid) && GetWindowRect(hWnd, out RECT r) && (r.Right - r.Left) >= 500 && (r.Bottom - r.Top) >= 350)
-            {
-                var sb = new StringBuilder(256);
-                GetWindowText(hWnd, sb, sb.Capacity);
-                string tit = sb.ToString();
-                if (!string.IsNullOrWhiteSpace(tit))
-                {
-                    if (tit.Contains("Vorschau", StringComparison.OrdinalIgnoreCase) || tit.Contains("Preview", StringComparison.OrdinalIgnoreCase)) { vorschau = hWnd; return false; }
-                    if (fallback == IntPtr.Zero) fallback = hWnd;
-                }
-            }
-            return true;
-        }, IntPtr.Zero);
-        return vorschau != IntPtr.Zero ? vorschau : fallback;
     }
 
     private static string ErmittleSperre(string pfad)
@@ -864,13 +838,7 @@ internal static class Program
             {
                 var infos = new RM_PROCESS_INFO[needed]; count = needed;
                 if (RmGetList(session, out needed, ref count, infos, ref reasons) == 0 && count > 0)
-                {
-                    var apps = infos.Take((int)count)
-                        .Select(i => i.strAppName?.Trim())
-                        .Where(n => !string.IsNullOrWhiteSpace(n))
-                        .Distinct(StringComparer.OrdinalIgnoreCase);
-                    return string.Join(", ", apps);
-                }
+                    return string.Join(", ", infos.Take((int)count).Select(i => i.strAppName?.Trim()).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase));
             }
         }
         catch { }
