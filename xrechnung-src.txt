@@ -1033,13 +1033,13 @@ public class UeberschreibenDialog : Form
     public bool SollUeberschreiben { get; private set; }
     public UeberschreibenDialog(string zielPfad, Func<string, string>? ermittleSperre = null)
     {
-        Text = "Datei existiert bereits"; Width = 470; Height = 200;
+        Text = "PDF existiert bereits"; Width = 470; Height = 192;
         FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; BackColor = Color.White;
         var rahmen = new Panel { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, BackColor = Color.White };
         var header = new Panel { Dock = DockStyle.Top, Height = 36, BackColor = Color.FromArgb(43, 87, 154) };
         header.Controls.Add(new Label { Text = "PDF existiert bereits", ForeColor = Color.White, Font = new Font("Segoe UI", 10f, FontStyle.Bold), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(12, 0, 12, 0) });
-        var lblInfo = new Label { Left = 14, Top = 46, Width = 440, Height = 64, Font = new Font("Segoe UI", 9.5f), Text = $"Die PDF-Datei existiert bereits:\n{zielPfad}\n\nSoll die bestehende PDF überschrieben werden?" };
-        var lblWarn = new Label { Left = 14, Top = 114, Width = 440, Height = 22, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), ForeColor = Color.FromArgb(198, 40, 40), Visible = false };
+        var lblInfo = new Label { Left = 14, Top = 44, Width = 440, Height = 72, Font = new Font("Segoe UI", 9.5f), Text = $"Die PDF-Datei existiert bereits:\n{zielPfad}\n\nSoll die bestehende PDF überschrieben werden?" };
+        var lblWarn = new Label { Left = 14, Top = 118, Width = 440, Height = 20, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), ForeColor = Color.FromArgb(198, 40, 40), Visible = false };
         var footer = new Panel { Dock = DockStyle.Bottom, Height = 44, BackColor = Color.FromArgb(245, 247, 250) };
         var btnOutlook = new Button { Text = "Outlook starten", Width = 122, Height = 28, Left = 14, Top = 8, Visible = !Program.IstOutlookAktiv() };
         var btnJa = new Button { Text = "Ja", Width = 88, Height = 28, Left = 266, Top = 8 };
