@@ -388,6 +388,7 @@ public static partial class PdfRechnungsService
         void BereinigeDict(PdfDictionary? d)
         {
             if (d == null || !besucht.Add(d)) return;
+            if (d.Elements.ContainsKey("/Metadata")) d.Elements.Remove("/Metadata");
             var grp = d.Elements.GetDictionary("/Group");
             if (grp != null && grp.Elements.GetName("/S") == "/Transparency")
                 d.Elements.Remove("/Group");
@@ -506,33 +507,38 @@ public static partial class PdfRechnungsService
         string latin = Encoding.Latin1.GetString(pdf);
         var matches = Regex.Matches(latin, @"(\d+)\s+0\s+obj\s*<<(?:(?!>>).)*?/Type\s*/Metadata(?:(?!>>).)*?>>\s*stream\r?\n", RegexOptions.Singleline);
         if (matches.Count == 0) throw new InvalidOperationException("Metadata-Objekt wurde im geschriebenen PDF nicht gefunden.");
-        var m = matches[^1];
-        int objNum = int.Parse(m.Groups[1].Value);
-        int objStart = m.Index;
-        int endObj = latin.IndexOf("endobj", m.Index + m.Length, StringComparison.Ordinal);
-        if (endObj < 0) throw new InvalidOperationException("Metadata endobj nicht gefunden.");
-        endObj += 6;
-        byte[] neuObj = Encoding.Latin1.GetBytes($"{objNum} 0 obj\r\n<</Type/Metadata/Subtype/XML/Length {xmpBytes.Length}>>\r\nstream\r\n")
-            .Concat(xmpBytes).Concat(Encoding.Latin1.GetBytes("\r\nendstream\r\nendobj")).ToArray();
-        int delta = neuObj.Length - (endObj - objStart);
-        byte[] outBytes = pdf[..objStart].Concat(neuObj).Concat(pdf[endObj..]).ToArray();
-        string outLatin = Encoding.Latin1.GetString(outBytes);
-        var xm = Regex.Match(outLatin, @"(?<=\r?\n)xref\r?\n");
-        if (xm.Success)
+        byte[] cur = pdf;
+        for (int idx = matches.Count - 1; idx >= 0; idx--)
         {
-            int xrefPos = xm.Index;
-            string head = outLatin[..xrefPos];
-            string tail = outLatin[xrefPos..];
-            tail = Regex.Replace(tail, @"^(\d{10})(\s+\d{5}\s+n\r?\n)", x =>
+            var m = matches[idx];
+            int objNum = int.Parse(m.Groups[1].Value);
+            int objStart = m.Index;
+            string curLatin = Encoding.Latin1.GetString(cur);
+            int endObj = curLatin.IndexOf("endobj", m.Index + m.Length, StringComparison.Ordinal);
+            if (endObj < 0) continue;
+            endObj += 6;
+            byte[] neuObj = Encoding.Latin1.GetBytes($"{objNum} 0 obj\r\n<</Type/Metadata/Subtype/XML/Length {xmpBytes.Length}>>\r\nstream\r\n")
+                .Concat(xmpBytes).Concat(Encoding.Latin1.GetBytes("\r\nendstream\r\nendobj")).ToArray();
+            int delta = neuObj.Length - (endObj - objStart);
+            cur = cur[..objStart].Concat(neuObj).Concat(cur[endObj..]).ToArray();
+            string outLatin = Encoding.Latin1.GetString(cur);
+            var xm = Regex.Match(outLatin, @"(?<=\r?\n)xref\r?\n");
+            if (xm.Success)
             {
-                long off = long.Parse(x.Groups[1].Value);
-                if (off > objStart) off += delta;
-                return off.ToString("D10") + x.Groups[2].Value;
-            }, RegexOptions.Multiline);
-            tail = Regex.Replace(tail, @"(startxref\r?\n)(\d+)", x => x.Groups[1].Value + xrefPos);
-            outBytes = Encoding.Latin1.GetBytes(head + tail);
+                int xrefPos = xm.Index;
+                string head = outLatin[..xrefPos];
+                string tail = outLatin[xrefPos..];
+                tail = Regex.Replace(tail, @"^(\d{10})(\s+\d{5}\s+n\r?\n)", x =>
+                {
+                    long off = long.Parse(x.Groups[1].Value);
+                    if (off > objStart) off += delta;
+                    return off.ToString("D10") + x.Groups[2].Value;
+                }, RegexOptions.Multiline);
+                tail = Regex.Replace(tail, @"(startxref\r?\n)(\d+)", x => x.Groups[1].Value + xrefPos);
+                cur = Encoding.Latin1.GetBytes(head + tail);
+            }
         }
-        File.WriteAllBytes(dstPdf, outBytes);
+        File.WriteAllBytes(dstPdf, cur);
     }
 
     private static void EnsureSrgbOutputIntent(PdfDocument doc)
