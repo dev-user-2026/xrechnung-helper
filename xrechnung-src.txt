@@ -582,18 +582,15 @@ internal static class Program
     public static void HolePdcKetteNachVorne(Form? dlg = null)
     {
         IntPtr vorschau = (_vorschauHwnd != IntPtr.Zero && IsWindow(_vorschauHwnd) && IsWindowVisible(_vorschauHwnd)) ? _vorschauHwnd : FindePdcFenster();
-        IntPtr main = vorschau != IntPtr.Zero ? GetWindow(vorschau, 4) : IntPtr.Zero; // GW_OWNER
+        IntPtr main = vorschau != IntPtr.Zero ? GetWindow(vorschau, 4) : IntPtr.Zero;
         if (main == IntPtr.Zero) main = FindePdcFenster();
-
         IntPtr fg = GetForegroundWindow();
         uint fgTid = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out _) : 0;
         uint myTid = GetCurrentThreadId();
         if (fgTid != 0 && fgTid != myTid) AttachThreadInput(fgTid, myTid, true);
-
         if (main != IntPtr.Zero) { BringWindowToTop(main); SetForegroundWindow(main); }
         if (vorschau != IntPtr.Zero && vorschau != main) { BringWindowToTop(vorschau); SetForegroundWindow(vorschau); }
         if (dlg != null && !dlg.IsDisposed && dlg.Visible) { BringWindowToTop(dlg.Handle); SetForegroundWindow(dlg.Handle); dlg.Activate(); }
-
         if (fgTid != 0 && fgTid != myTid) AttachThreadInput(fgTid, myTid, false);
     }
 
@@ -605,44 +602,29 @@ internal static class Program
         if (pdcHwnd != IntPtr.Zero && GetWindowRect(pdcHwnd, out RECT r) && (r.Right - r.Left) > 200)
         { cx = (r.Left + r.Right) / 2; cy = (r.Top + r.Bottom) / 2; }
         var pos = new Point(Math.Max(20, cx - dlg.Width / 2), Math.Max(20, cy - dlg.Height / 2));
-
         dlg.StartPosition = FormStartPosition.Manual;
         dlg.Load += (_, _) => dlg.Location = pos;
         dlg.Shown += async (_, _) =>
         {
             for (int i = 0; i < 6 && !dlg.IsDisposed && dlg.Visible; i++)
-            {
-                dlg.Location = pos;
-                HolePdcKetteNachVorne(dlg);
-                await Task.Delay(150);
-            }
+            { dlg.Location = pos; HolePdcKetteNachVorne(dlg); await Task.Delay(150); }
         };
         var res = pdcHwnd != IntPtr.Zero ? dlg.ShowDialog(new Win32Owner(pdcHwnd)) : dlg.ShowDialog();
         HolePdcKetteNachVorne();
         return res;
     }
-
     public static bool IstOutlookAktiv() => Process.GetProcessesByName("OUTLOOK").Length > 0;
 
     public static async Task StarteOutlookImHintergrundAsync(Form dlg)
     {
         Interlocked.Exchange(ref _outlookBlockBisTicks, 0);
-        if (!IstOutlookAktiv())
-            Process.Start(new ProcessStartInfo("outlook.exe") { UseShellExecute = true });
-
+        if (!IstOutlookAktiv()) Process.Start(new ProcessStartInfo("outlook.exe") { UseShellExecute = true });
         for (int i = 0; i < 40; i++)
         {
             await Task.Delay(250);
-            bool fensterDa = false;
-            EnumWindows((hWnd, _) =>
-            {
-                if (!IsWindowVisible(hWnd)) return true;
-                var cls = new StringBuilder(64);
-                GetClassName(hWnd, cls, cls.Capacity);
-                if (cls.ToString().Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase)) { fensterDa = true; return false; }
-                return true;
-            }, IntPtr.Zero);
-            if (fensterDa) break;
+            bool da = false;
+            EnumWindows((hWnd, _) => { if (!IsWindowVisible(hWnd)) return true; var cls = new StringBuilder(64); GetClassName(hWnd, cls, cls.Capacity); if (cls.ToString().Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase)) { da = true; return false; } return true; }, IntPtr.Zero);
+            if (da) break;
         }
         await Task.Delay(400);
         if (!dlg.IsDisposed) HolePdcKetteNachVorne(dlg);
@@ -655,8 +637,7 @@ internal static class Program
         for (int i = 0; i < 20 && cur != IntPtr.Zero; i++)
         {
             int st = GetWindowLong(cur, GWL_STYLE);
-            if ((st & WS_CAPTION) == WS_CAPTION && (st & WS_SYSMENU) != 0 && ((st & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) != 0))
-                return cur;
+            if ((st & WS_CAPTION) == WS_CAPTION && (st & WS_SYSMENU) != 0 && ((st & (WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) != 0)) return cur;
             cur = GetAncestor(cur, 1);
         }
         return GetAncestor(startHwnd, 2);
@@ -675,17 +656,7 @@ internal static class Program
                 if (h != IntPtr.Zero)
                 {
                     GetWindowThreadProcessId(h, out uint pid);
-                    try
-                    {
-                        using var p = Process.GetProcessById((int)pid);
-                        if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase))
-                        {
-                            Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks);
-                            IntPtr top = FindeTopFensterMitSystemButtons(h);
-                            if (top != IntPtr.Zero) _vorschauHwnd = top;
-                        }
-                    }
-                    catch { }
+                    try { using var p = Process.GetProcessById((int)pid); if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase)) { Interlocked.Exchange(ref _outlookBlockBisTicks, DateTime.UtcNow.AddSeconds(15).Ticks); IntPtr top = FindeTopFensterMitSystemButtons(h); if (top != IntPtr.Zero) _vorschauHwnd = top; } } catch { }
                 }
             }
             warUnten = unten;
@@ -701,12 +672,9 @@ internal static class Program
             EnumWindows((hWnd, _) =>
             {
                 if (!IsWindowVisible(hWnd)) return true;
-                var cls = new StringBuilder(64);
-                GetClassName(hWnd, cls, cls.Capacity);
+                var cls = new StringBuilder(64); GetClassName(hWnd, cls, cls.Capacity);
                 if (!cls.ToString().Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase)) return true;
-                var tit = new StringBuilder(256);
-                GetWindowText(hWnd, tit, tit.Capacity);
-                string t = tit.ToString();
+                var tit = new StringBuilder(256); GetWindowText(hWnd, tit, tit.Capacity); string t = tit.ToString();
                 if (t.Contains("Nachricht", StringComparison.OrdinalIgnoreCase) || t.Contains("Message", StringComparison.OrdinalIgnoreCase) || t.Contains("Unbenannt", StringComparison.OrdinalIgnoreCase))
                     PostMessage(hWnd, 0x0010, IntPtr.Zero, IntPtr.Zero);
                 return true;
@@ -756,8 +724,15 @@ internal static class Program
     private static string ErmittleSperre(string pfad)
     {
         if (!File.Exists(pfad)) return "";
+        var treffer = new List<string>();
+        string sys = SystemHandlePruefer.FindeProzesseMitOffenerDatei(pfad);
+        if (!string.IsNullOrWhiteSpace(sys)) treffer.Add(sys);
+        string rm = ErmittleProzessViaRestartManager(pfad);
+        if (!string.IsNullOrWhiteSpace(rm)) treffer.Add(rm);
+        if (treffer.Count > 0)
+            return string.Join(", ", treffer.SelectMany(x => x.Split(", ", StringSplitOptions.RemoveEmptyEntries)).Distinct(StringComparer.OrdinalIgnoreCase));
         try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return ""; }
-        catch { string app = ErmittleProzessViaRestartManager(pfad); return string.IsNullOrWhiteSpace(app) ? "anderes Programm" : app; }
+        catch { return "anderes Programm"; }
     }
 
     private static string ErmittleProzessViaRestartManager(string pfad)
@@ -783,6 +758,114 @@ internal static class Program
         catch { }
         finally { RmEndSession(session); }
         return "";
+    }
+}
+=== FILE: src\SystemHandlePruefer.cs ===
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace xrechnung;
+
+internal static class SystemHandlePruefer
+{
+    [DllImport("ntdll.dll")] private static extern int NtQuerySystemInformation(int SystemInformationClass, IntPtr SystemInformation, int SystemInformationLength, out int ReturnLength);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool DuplicateHandle(IntPtr hSourceProcessHandle, IntPtr hSourceHandle, IntPtr hTargetProcessHandle, out IntPtr lpTargetHandle, uint dwDesiredAccess, bool bInheritHandle, uint dwOptions);
+    [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr hObject);
+    [DllImport("kernel32.dll")] private static extern uint GetFileType(IntPtr hFile);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern uint GetFinalPathNameByHandleW(IntPtr hFile, StringBuilder lpszFilePath, uint cchFilePath, uint dwFlags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX
+    {
+        public IntPtr Object;
+        public UIntPtr UniqueProcessId;
+        public IntPtr HandleValue;
+        public uint GrantedAccess;
+        public ushort CreatorBackTraceIndex;
+        public ushort ObjectTypeIndex;
+        public uint HandleAttributes;
+        public uint Reserved;
+    }
+
+    private static string NormalisierePfad(string p)
+    {
+        if (string.IsNullOrWhiteSpace(p)) return "";
+        if (p.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) p = @"\\" + p[8..];
+        else if (p.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase)) p = p[4..];
+        try { return Path.GetFullPath(p).TrimEnd('\\'); } catch { return p.Trim(); }
+    }
+
+    public static string FindeProzesseMitOffenerDatei(string zielPfad)
+    {
+        if (!File.Exists(zielPfad)) return "";
+        string zielNorm = NormalisierePfad(zielPfad);
+        uint selfPid = (uint)Environment.ProcessId;
+        var gefundenePids = new HashSet<uint>();
+        var procCache = new Dictionary<uint, IntPtr>();
+
+        int bufSize = 1024 * 1024 * 4;
+        IntPtr buf = Marshal.AllocHGlobal(bufSize);
+        try
+        {
+            while (NtQuerySystemInformation(64, buf, bufSize, out int needed) == unchecked((int)0xC0000004))
+            {
+                Marshal.FreeHGlobal(buf);
+                bufSize = Math.Max(needed + 65536, bufSize * 2);
+                buf = Marshal.AllocHGlobal(bufSize);
+            }
+
+            long count = IntPtr.Size == 8 ? Marshal.ReadInt64(buf) : Marshal.ReadInt32(buf);
+            IntPtr entryPtr = IntPtr.Add(buf, IntPtr.Size * 2);
+            int entrySize = Marshal.SizeOf<SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX>();
+            IntPtr hSelf = GetCurrentProcess();
+            var sb = new StringBuilder(1024);
+
+            for (long i = 0; i < count; i++)
+            {
+                var e = Marshal.PtrToStructure<SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX>(entryPtr);
+                entryPtr = IntPtr.Add(entryPtr, entrySize);
+                uint pid = (uint)e.UniqueProcessId;
+                if (pid <= 4 || pid == selfPid || gefundenePids.Contains(pid)) continue;
+
+                if (!procCache.TryGetValue(pid, out IntPtr hProc))
+                {
+                    hProc = OpenProcess(0x0040, false, pid); // PROCESS_DUP_HANDLE
+                    procCache[pid] = hProc;
+                }
+                if (hProc == IntPtr.Zero) continue;
+
+                if (DuplicateHandle(hProc, e.HandleValue, hSelf, out IntPtr hDup, 0, false, 0x0002))
+                {
+                    try
+                    {
+                        if (GetFileType(hDup) == 1) // FILE_TYPE_DISK
+                        {
+                            sb.Clear();
+                            uint len = GetFinalPathNameByHandleW(hDup, sb, (uint)sb.Capacity, 0);
+                            if (len > 0 && len < sb.Capacity && NormalisierePfad(sb.ToString()).Equals(zielNorm, StringComparison.OrdinalIgnoreCase))
+                                gefundenePids.Add(pid);
+                        }
+                    }
+                    finally { CloseHandle(hDup); }
+                }
+            }
+        }
+        finally
+        {
+            foreach (var h in procCache.Values) if (h != IntPtr.Zero) CloseHandle(h);
+            Marshal.FreeHGlobal(buf);
+        }
+
+        var namen = new List<string>();
+        foreach (uint pid in gefundenePids)
+        {
+            try { using var p = Process.GetProcessById((int)pid); if (!string.IsNullOrWhiteSpace(p.ProcessName)) namen.Add(p.ProcessName); }
+            catch { }
+        }
+        return string.Join(", ", namen.Distinct(StringComparer.OrdinalIgnoreCase));
     }
 }
 === FILE: src\WorkflowDialogs.cs ===
