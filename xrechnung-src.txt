@@ -612,21 +612,29 @@ internal static class Program
         bool verarbeitet = false;
         try
         {
+            string tempDir = Path.GetTempPath();
+            kopie = Path.Combine(tempDir, $"xr_work_{Guid.NewGuid():N}.pdf");
             bool bereit = false;
             for (int i = 0; i < 60; i++)
             {
-                try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.Read); if (fs.Length > 1024) { bereit = true; break; } }
+                try
+                {
+                    using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    if (fs.Length > 1024)
+                    {
+                        using var dst = new FileStream(kopie, FileMode.Create, FileAccess.Write, FileShare.None);
+                        fs.CopyTo(dst);
+                        bereit = true;
+                        break;
+                    }
+                }
                 catch { }
-                Thread.Sleep(100);
+                Thread.Sleep(25);
             }
-            if (!bereit || !File.Exists(pfad)) return;
-
-            string tempDir = Path.GetTempPath();
-            kopie = Path.Combine(tempDir, $"xr_work_{Guid.NewGuid():N}.pdf");
-            File.Copy(pfad, kopie, true);
+            if (!bereit) return;
 
             var pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie);
-            if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) { return; }
+            if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) return;
 
             verarbeitet = true;
             Log($"Verarbeite Rechnung '{pdfDaten.RechnungsNummer}' aus '{Path.GetFileName(pfad)}'.");
