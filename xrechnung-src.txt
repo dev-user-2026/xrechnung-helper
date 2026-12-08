@@ -1,68 +1,3 @@
-=== FILE: mapi32\XRechnungMapiCore.cs ===
-using System;
-using System.Diagnostics;
-using System.IO;
-using System.Runtime.InteropServices;
-using Microsoft.Win32;
-
-public static class MapiCore
-{
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibrary(string lpFileName);
-    [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr hModule, string procName);
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DSendMail(IntPtr s, IntPtr u, IntPtr m, uint f, uint r);
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DSendDocs(IntPtr u, IntPtr d, IntPtr p, IntPtr n, uint r);
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DLogon(IntPtr u, IntPtr p, IntPtr w, uint f, uint r, out IntPtr s);
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DLogoff(IntPtr s, IntPtr u, uint f, uint r);
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DFree(IntPtr b);
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DResolve(IntPtr s, IntPtr u, IntPtr n, uint f, uint r, out IntPtr p);
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DFindNext(IntPtr s, IntPtr u, IntPtr t, IntPtr seed, uint f, uint r, IntPtr msgId);
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DReadMail(IntPtr s, IntPtr u, IntPtr id, uint f, uint r, out IntPtr m);
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DSaveMail(IntPtr s, IntPtr u, IntPtr m, uint f, uint r, IntPtr id);
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DDeleteMail(IntPtr s, IntPtr u, IntPtr id, uint f, uint r);
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DAddress(IntPtr s, IntPtr u, ref uint cap, uint edit, IntPtr lbl, ref uint nRecip, IntPtr recip, uint f, uint r, out uint nNew, out IntPtr newRecip);
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DDetails(IntPtr s, IntPtr u, IntPtr recip, uint f, uint r);
-
-    static IntPtr _real;
-    static bool IstPdc() { return Process.GetCurrentProcess().ProcessName.IndexOf("PDC", StringComparison.OrdinalIgnoreCase) >= 0; }
-    static IntPtr Real() { if (_real != IntPtr.Zero) return _real; string p = (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Clients\Mail\XRechnungMapi", "RealOutlookMapi", null) as string) ?? @"C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL"; return _real = LoadLibrary(p); }
-    static T Fn<T>(string name) where T : class { return Marshal.GetDelegateForFunctionPointer(GetProcAddress(Real(), name), typeof(T)) as T; }
-
-    static void UebergibAnXRechnung(IntPtr m, bool unicode)
-    {
-        try
-        {
-            if (m == IntPtr.Zero) return;
-            // 32-Bit MapiMessage: ulReserved(0), lpszSubject(4), lpszNoteText(8), lpszMessageType(12), lpszDateReceived(16), lpszConversationID(20), flFlags(24), lpOriginator(28), nRecipCount(32), lpRecips(36), nFileCount(40), lpFiles(44)
-            int nFiles = Marshal.ReadInt32(m, 40);
-            IntPtr lpFiles = Marshal.ReadIntPtr(m, 44);
-            if (nFiles <= 0 || lpFiles == IntPtr.Zero) return;
-            // 32-Bit MapiFileDesc: ulReserved(0), flFlags(4), nPosition(8), lpszPathName(12), lpszFileName(16), lpFileType(20)
-            IntPtr pPath = Marshal.ReadIntPtr(lpFiles, 12);
-            if (pPath == IntPtr.Zero) return;
-            string pfad = unicode ? Marshal.PtrToStringUni(pPath) : Marshal.PtrToStringAnsi(pPath);
-            if (string.IsNullOrWhiteSpace(pfad) || !File.Exists(pfad)) return;
-            string inbox = Path.Combine(Path.GetTempPath(), "xr_inbox");
-            Directory.CreateDirectory(inbox);
-            string ziel = Path.Combine(inbox, DateTime.UtcNow.Ticks.ToString() + "_" + Path.GetFileName(pfad));
-            File.Copy(pfad, ziel, true);
-        }
-        catch { }
-    }
-
-    public static uint SendMail(IntPtr s, IntPtr u, IntPtr m, uint f, uint r) { if (IstPdc()) { UebergibAnXRechnung(m, false); return 0u; } return Fn<DSendMail>("MAPISendMail")(s, u, m, f, r); }
-    public static uint SendMailW(IntPtr s, IntPtr u, IntPtr m, uint f, uint r) { if (IstPdc()) { UebergibAnXRechnung(m, true); return 0u; } return Fn<DSendMail>("MAPISendMailW")(s, u, m, f, r); }
-    public static uint SendDocs(IntPtr u, IntPtr d, IntPtr p, IntPtr n, uint r) { if (IstPdc()) return 0u; return Fn<DSendDocs>("MAPISendDocuments")(u, d, p, n, r); }
-    public static uint Logon(IntPtr u, IntPtr p, IntPtr w, uint f, uint r, out IntPtr s) { if (IstPdc()) { s = (IntPtr)1; return 0u; } return Fn<DLogon>("MAPILogon")(u, p, w, f, r, out s); }
-    public static uint Logoff(IntPtr s, IntPtr u, uint f, uint r) { return IstPdc() ? 0u : Fn<DLogoff>("MAPILogoff")(s, u, f, r); }
-    public static uint FreeBuffer(IntPtr b) { return IstPdc() ? 0u : Fn<DFree>("MAPIFreeBuffer")(b); }
-    public static uint ResolveName(IntPtr s, IntPtr u, IntPtr n, uint f, uint r, out IntPtr p) { p = IntPtr.Zero; return IstPdc() ? 0u : Fn<DResolve>("MAPIResolveName")(s, u, n, f, r, out p); }
-    public static uint FindNext(IntPtr s, IntPtr u, IntPtr t, IntPtr seed, uint f, uint r, IntPtr id) { return IstPdc() ? 16u : Fn<DFindNext>("MAPIFindNext")(s, u, t, seed, f, r, id); }
-    public static uint ReadMail(IntPtr s, IntPtr u, IntPtr id, uint f, uint r, out IntPtr m) { m = IntPtr.Zero; return IstPdc() ? 2u : Fn<DReadMail>("MAPIReadMail")(s, u, id, f, r, out m); }
-    public static uint SaveMail(IntPtr s, IntPtr u, IntPtr m, uint f, uint r, IntPtr id) { return IstPdc() ? 0u : Fn<DSaveMail>("MAPISaveMail")(s, u, m, f, r, id); }
-    public static uint DeleteMail(IntPtr s, IntPtr u, IntPtr id, uint f, uint r) { return IstPdc() ? 0u : Fn<DDeleteMail>("MAPIDeleteMail")(s, u, id, f, r); }
-    public static uint Address(IntPtr s, IntPtr u, ref uint cap, uint edit, IntPtr lbl, ref uint nRecip, IntPtr recip, uint f, uint r, out uint nNew, out IntPtr newRecip) { nNew = 0; newRecip = IntPtr.Zero; return IstPdc() ? 0u : Fn<DAddress>("MAPIAddress")(s, u, ref cap, edit, lbl, ref nRecip, recip, f, r, out nNew, out newRecip); }
-    public static uint Details(IntPtr s, IntPtr u, IntPtr recip, uint f, uint r) { return IstPdc() ? 0u : Fn<DDetails>("MAPIDetails")(s, u, recip, f, r); }
-}
 === FILE: src\MapiProxyManager.cs ===
 using Microsoft.Win32;
 
@@ -589,30 +524,43 @@ internal static class Program
         catch (Exception ex) { Log($"Settings Fehler: {ex.Message}"); }
     }
 
+    private static readonly ConcurrentDictionary<string, DateTime> _erledigtZeit = new(StringComparer.OrdinalIgnoreCase);
+
     private static void UeberwacheTempOrdner()
     {
-        string inbox = Path.Combine(Path.GetTempPath(), "xr_inbox");
-        Directory.CreateDirectory(inbox);
-        foreach (string alt in Directory.EnumerateFiles(inbox, "*.pdf"))
-            try { File.Delete(alt); } catch { }
+        string tempDir = Path.GetTempPath();
+        foreach (string alt in Directory.EnumerateFiles(tempDir, "*.pdf"))
+            try { _erledigtZeit[alt] = File.GetLastWriteTimeUtc(alt); } catch { }
 
-        using var fsw = new FileSystemWatcher(inbox, "*.pdf")
+        using var fsw = new FileSystemWatcher(tempDir, "*.pdf")
         {
             IncludeSubdirectories = false,
-            NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime,
+            InternalBufferSize = 65536,
+            NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime | NotifyFilters.Size,
             EnableRaisingEvents = true
         };
         void Handle(object _, FileSystemEventArgs e)
         {
-            if (!string.IsNullOrWhiteSpace(e.FullPath) && e.FullPath.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
-                Task.Run(() => VerarbeitePdf(e.FullPath));
+            string p = e.FullPath;
+            if (string.IsNullOrWhiteSpace(p) || !p.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return;
+            if (Path.GetFileName(p).StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase)) return;
+            Task.Run(() => VerarbeitePdf(p));
         }
         fsw.Created += Handle; fsw.Changed += Handle; fsw.Renamed += (s, e) => Handle(s, e);
-        Log($"Inbox-Watcher aktiv: {inbox}");
+        Log($"Temp-Watcher aktiv (64KB + 250ms-Poll): {tempDir}");
         while (true)
         {
             Thread.Sleep(250);
-            try { foreach (string p in Directory.EnumerateFiles(inbox, "*.pdf")) Task.Run(() => VerarbeitePdf(p)); }
+            try
+            {
+                foreach (string p in Directory.EnumerateFiles(tempDir, "*.pdf"))
+                {
+                    if (Path.GetFileName(p).StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase)) continue;
+                    DateTime wt = File.GetLastWriteTimeUtc(p);
+                    if (!_erledigtZeit.TryGetValue(p, out var alt) || wt > alt)
+                        Task.Run(() => VerarbeitePdf(p));
+                }
+            }
             catch { }
         }
     }
@@ -622,6 +570,7 @@ internal static class Program
         if (!_aktiv.TryAdd(pfad, 0)) return;
         string? kopie = null;
         string? fertigPdf = null;
+        DateTime schreibZeit = DateTime.MinValue;
         try
         {
             bool bereit = false;
@@ -632,19 +581,17 @@ internal static class Program
                 Thread.Sleep(100);
             }
             if (!bereit || !File.Exists(pfad)) return;
+            schreibZeit = File.GetLastWriteTimeUtc(pfad);
+            if (_erledigtZeit.TryGetValue(pfad, out var alt) && schreibZeit <= alt) return;
 
             string tempDir = Path.GetTempPath();
             kopie = Path.Combine(tempDir, $"xr_work_{Guid.NewGuid():N}.pdf");
             File.Copy(pfad, kopie, true);
 
-            string origName = Path.GetFileName(pfad);
-            int us = origName.IndexOf('_');
-            if (us > 0) origName = origName[(us + 1)..];
-
             var pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie);
-            if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) return;
+            if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) { _erledigtZeit[pfad] = schreibZeit; return; }
 
-            Log($"Verarbeite Rechnung '{pdfDaten.RechnungsNummer}' aus '{origName}'.");
+            Log($"Verarbeite Rechnung '{pdfDaten.RechnungsNummer}' aus '{Path.GetFileName(pfad)}'.");
 
             var repo = new PdC54AdsRepository(_connStr);
             var dbR = repo.LadeRechnung(pdfDaten.RechnungsNummer);
@@ -663,7 +610,7 @@ internal static class Program
             }
 
             string saubereRgNr = string.Concat(dbR.RechnungsNummer.Split(Path.GetInvalidFileNameChars())).Trim();
-            string zielName = string.IsNullOrWhiteSpace(saubereRgNr) ? origName : $"{saubereRgNr}.pdf";
+            string zielName = string.IsNullOrWhiteSpace(saubereRgNr) ? Path.GetFileName(pfad) : $"{saubereRgNr}.pdf";
             string basisOrdner = !string.IsNullOrWhiteSpace(_pdfAusgabeOrdner) ? _pdfAusgabeOrdner.TrimEnd('\\') : @"C:\scan";
             string zielOrdner = Path.Combine(basisOrdner, $"{dbR.RechnungsDatum:yyyy}", $"{dbR.RechnungsDatum:MM}", "AR");
             string zielDatei = Path.Combine(zielOrdner, zielName);
@@ -685,7 +632,7 @@ internal static class Program
             fertigPdf = Path.Combine(versandDir, zielName);
             PdfRechnungsService.BetteXmlInPdfEin(kopie, fertigPdf, xmlBytes);
 
-            string betreff = Path.GetFileNameWithoutExtension(origName);
+            string betreff = Path.GetFileNameWithoutExtension(pfad);
             string text = $"Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere {betreff} als XRechnung-PDF.\n\nMit freundlichen Gr\u00FC\u00DFen";
 
             AufUiThread(() =>
@@ -702,9 +649,9 @@ internal static class Program
         catch (Exception ex) { Log($"Fehler: {ex}"); }
         finally
         {
+            if (schreibZeit > DateTime.MinValue) _erledigtZeit[pfad] = schreibZeit;
             if (!string.IsNullOrEmpty(kopie)) try { File.Delete(kopie); } catch { }
             if (!string.IsNullOrEmpty(fertigPdf)) try { File.Delete(fertigPdf); } catch { }
-            try { File.Delete(pfad); } catch { }
             _aktiv.TryRemove(pfad, out _);
         }
     }

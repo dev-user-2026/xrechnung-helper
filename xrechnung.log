@@ -196,3 +196,9 @@
 [2026-12-08 14:37:22] Abbruch bei Ueberschreiben.
 [2026-12-08 14:37:28] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
 [2026-12-08 14:39:22] Abbruch bei Ueberschreiben.
+[2026-12-08 14:40:01] === xrechnung v0.2.0.0 gestartet ===
+[2026-12-08 14:40:01] MAPI-Proxy aktiv: 'C:\Users\Developer\AppData\Local\XRechnung\mapi\xrechnung_mapi32.dll' (Outlook='C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL').
+[2026-12-08 14:40:01] Inbox-Watcher aktiv: C:\Users\Developer\AppData\Local\Temp\xr_inbox
+[2026-12-08 14:42:59] === xrechnung v0.2.0.0 gestartet ===
+[2026-12-08 14:42:59] MAPI-Proxy aktiv: 'C:\Users\Developer\AppData\Local\XRechnung\mapi\xrechnung_mapi32.dll' (Outlook='C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL').
+[2026-12-08 14:42:59] Inbox-Watcher aktiv: C:\Users\Developer\AppData\Local\Temp\xr_inbox
