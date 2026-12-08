@@ -998,7 +998,7 @@ public class UeberschreibenDialog : Form
         var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(245, 247, 250) };
         var btnOutlook = new Button { Text = "Outlook starten", Width = 128, Height = 32, Left = 18, Top = 10, Visible = !Program.IstOutlookAktiv() };
         var btnJa = new Button { Text = "Ja", Width = 96, Height = 32, Left = 296, Top = 10 };
-        var btnNein = new Button { Text = "Nein", Width = 96, Height = 32, Left = 402, Top = 10, DialogResult = DialogResult.Cancel };
+        var btnNein = new Button { Text = "Abbruch", Width = 96, Height = 32, Left = 402, Top = 10, DialogResult = DialogResult.Cancel };
         void PruefeSperre()
         {
             if (IsDisposed) return;

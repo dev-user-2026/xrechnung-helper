@@ -165,3 +165,8 @@
 [2026-12-08 14:26:03] Abbruch bei Ueberschreiben.
 [2026-12-08 14:26:06] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
 [2026-12-08 14:26:50] Abbruch bei Ueberschreiben.
+[2026-12-08 14:27:19] === xrechnung v0.2.0.0 gestartet ===
+[2026-12-08 14:27:19] MAPI-Proxy aktiv: 'C:\Users\Developer\AppData\Local\XRechnung\mapi\xrechnung_mapi32.dll' (Outlook='C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL').
+[2026-12-08 14:27:19] Temp-Watcher aktiv: C:\Users\Developer\AppData\Local\Temp\
+[2026-12-08 14:27:27] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
+[2026-12-08 14:27:57] Abbruch bei Ueberschreiben.
