@@ -243,32 +243,28 @@ public class PdC54AdsRepository(string connStr)
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(rechnung.KundenNummer))
+        if (!string.IsNullOrWhiteSpace(debNr))
         {
             using var cmdKlant = conn.CreateCommand();
-            cmdKlant.CommandText = "SELECT TOP 1 * FROM LK_KLANT WHERE KL_TEKST = ?";
-            cmdKlant.Parameters.Add(new OdbcParameter("@k1", OdbcType.VarChar) { Value = rechnung.KundenNummer });
+            cmdKlant.CommandText = "SELECT TOP 1 * FROM LK_KLANT WHERE KL_DEBNR = ?";
+            cmdKlant.Parameters.Add(new OdbcParameter("@k1", OdbcType.VarChar) { Value = debNr });
             using var rk = cmdKlant.ExecuteReader();
             if (rk.Read())
             {
                 string klNaam = Str(rk, "KL_NAAM");
-                if ((string.IsNullOrWhiteSpace(rechnung.KundenName) || rechnung.KundenName.Equals("Rechnungen", StringComparison.OrdinalIgnoreCase))
-                    && !string.IsNullOrWhiteSpace(klNaam) && !klNaam.Equals("Rechnungen", StringComparison.OrdinalIgnoreCase))
-                    rechnung.KundenName = klNaam;
+                if (!string.IsNullOrWhiteSpace(klNaam)) rechnung.KundenName = klNaam;
                 if (string.IsNullOrWhiteSpace(rechnung.Strasse)) rechnung.Strasse = Str(rk, "KL_ADRES");
                 if (string.IsNullOrWhiteSpace(rechnung.Plz)) rechnung.Plz = Str(rk, "KL_ADPOST");
                 if (string.IsNullOrWhiteSpace(rechnung.Ort)) rechnung.Ort = Str(rk, "KL_PLAATS");
                 if (string.IsNullOrWhiteSpace(rechnung.UstId)) rechnung.UstId = Str(rk, "KL_BTWNR");
-                if (string.IsNullOrWhiteSpace(debNr)) debNr = Str(rk, "KL_DEBNR");
                 FuegeEmailsHinzu(Str(rk, "KL_EMAIL"));
             }
         }
 
         using (var cmdCp = conn.CreateCommand())
         {
-            cmdCp.CommandText = "SELECT * FROM CP_PERS WHERE CP_TEKST = ? OR CP_DEBNR = ?";
-            cmdCp.Parameters.Add(new OdbcParameter("@c1", OdbcType.VarChar) { Value = rechnung.KundenNummer });
-            cmdCp.Parameters.Add(new OdbcParameter("@c2", OdbcType.VarChar) { Value = debNr });
+            cmdCp.CommandText = "SELECT * FROM CP_PERS WHERE CP_DEBNR = ?";
+            cmdCp.Parameters.Add(new OdbcParameter("@c1", OdbcType.VarChar) { Value = debNr });
             using var rcp = cmdCp.ExecuteReader();
             while (rcp.Read())
             {
