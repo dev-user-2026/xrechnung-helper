@@ -932,15 +932,16 @@ internal static class Program
     private static string ErmittleSperre(string pfad)
     {
         if (!File.Exists(pfad)) return "";
+        try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return ""; }
+        catch { }
         var treffer = new List<string>();
         string sys = SystemHandlePruefer.FindeProzesseMitOffenerDatei(pfad);
         if (!string.IsNullOrWhiteSpace(sys)) treffer.Add(sys);
         string rm = ErmittleProzessViaRestartManager(pfad);
         if (!string.IsNullOrWhiteSpace(rm)) treffer.Add(rm);
-        if (treffer.Count > 0)
-            return string.Join(", ", treffer.SelectMany(x => x.Split(", ", StringSplitOptions.RemoveEmptyEntries)).Distinct(StringComparer.OrdinalIgnoreCase));
-        try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return ""; }
-        catch { return "anderes Programm"; }
+        return treffer.Count > 0
+            ? string.Join(", ", treffer.SelectMany(x => x.Split(", ", StringSplitOptions.RemoveEmptyEntries)).Distinct(StringComparer.OrdinalIgnoreCase))
+            : "anderes Programm";
     }
 
     private static string ErmittleProzessViaRestartManager(string pfad)
