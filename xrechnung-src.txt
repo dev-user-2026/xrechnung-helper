@@ -307,7 +307,6 @@ public class PdC54AdsRepository(string connStr)
     }
 }
 === FILE: src\PdfRechnungsService.Embed.cs ===
-using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using PdfSharp.Pdf;
@@ -411,15 +410,15 @@ public static partial class PdfRechnungsService
         int endObj = latin.IndexOf("endobj", m.Index + m.Length, StringComparison.Ordinal);
         if (endObj < 0) { File.Copy(srcPdf, dstPdf, true); return; }
         endObj += 6;
-        byte[] neuObj = Encoding.Latin1.GetBytes($"{objNum} 0 obj\n<</Type/Metadata/Subtype/XML/Length {xmpBytes.Length}>>\nstream\n")
-            .Concat(xmpBytes).Concat(Encoding.Latin1.GetBytes("\nendstream\nendobj")).ToArray();
+        byte[] neuObj = Encoding.Latin1.GetBytes($"{objNum} 0 obj\r\n<</Type/Metadata/Subtype/XML/Length {xmpBytes.Length}>>\r\nstream\r\n")
+            .Concat(xmpBytes).Concat(Encoding.Latin1.GetBytes("\r\nendstream\r\nendobj")).ToArray();
         int delta = neuObj.Length - (endObj - objStart);
         byte[] outBytes = pdf[..objStart].Concat(neuObj).Concat(pdf[endObj..]).ToArray();
         string outLatin = Encoding.Latin1.GetString(outBytes);
-        int xrefPos = outLatin.LastIndexOf("\nxref", StringComparison.Ordinal);
-        if (xrefPos > 0)
+        var xm = Regex.Match(outLatin, @"(?<=\r?\n)xref\r?\n");
+        if (xm.Success)
         {
-            xrefPos++;
+            int xrefPos = xm.Index;
             string head = outLatin[..xrefPos];
             string tail = outLatin[xrefPos..];
             tail = Regex.Replace(tail, @"^(\d{10})(\s+\d{5}\s+n\r?\n)", x =>
