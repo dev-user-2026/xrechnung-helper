@@ -406,3 +406,16 @@ File name: 'C:\Users\Developer\AppData\Local\Temp\Rechnung 26-00150.pdf'
    at xrechnung.PdfRechnungsService.BereinigePdfFuerPdfA3(PdfDocument doc) in C:\MyProjects\Development\xrechnungen\xrechnung\src\PdfRechnungsService.Embed.cs:line 98
    at xrechnung.PdfRechnungsService.BetteXmlInPdfEin(String quellPfad, String zielPfad, Byte[] xmlBytes) in C:\MyProjects\Development\xrechnungen\xrechnung\src\PdfRechnungsService.Embed.cs:line 21
    at xrechnung.Program.VerarbeitePdf(String pfad) in C:\MyProjects\Development\xrechnungen\xrechnung\src\Program.cs:line 218
+[2026-12-08 20:22:12] === xrechnung v0.2.0.0 gestartet ===
+[2026-12-08 20:22:12] MAPI-Proxy aktiv: 'C:\Users\Developer\AppData\Local\XRechnung\mapi\xrechnung_mapi32.dll' (Outlook='C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL').
+[2026-12-08 20:22:12] Temp-Watcher aktiv: C:\Users\Developer\AppData\Local\Temp\
+[2026-12-08 20:22:18] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
+[2026-12-08 20:22:22] E-Mail gesendet.
+[2026-12-08 20:32:57] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
+[2026-12-08 20:33:35] E-Mail gesendet.
+[2026-12-08 20:34:29] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
+[2026-12-08 20:34:37] Abbruch bei Ueberschreiben.
+[2026-12-08 20:34:42] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
+[2026-12-08 20:35:50] E-Mail gesendet.
+[2026-12-08 20:37:18] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
+[2026-12-08 20:37:22] E-Mail gesendet.
