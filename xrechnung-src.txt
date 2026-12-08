@@ -307,54 +307,154 @@ public class PdC54AdsRepository(string connStr)
     }
 }
 === FILE: src\PdfRechnungsService.Embed.cs ===
-using System.Text; using PdfSharp.Pdf; using PdfSharp.Pdf.IO;
+using System.IO.Compression;
+using System.Text;
+using System.Text.RegularExpressions;
+using PdfSharp.Pdf;
+using PdfSharp.Pdf.IO;
+
 namespace xrechnung;
-public static partial class PdfRechnungsService {
-  static string U(string h, string p) => $"http://{h.TrimStart(':', '/')}/{p.TrimStart('/')}";
-  public static void BetteXmlInPdfEin(string quellPfad, string zielPfad, byte[] xmlBytes) {
-    string tmp = $"{zielPfad}.tmp";
-    using (var doc = PdfReader.Open(quellPfad, PdfDocumentOpenMode.Modify)) {
-      const string xmlName = "factur-x.xml";
-      var efS = new PdfDictionary(doc); efS.Elements.SetName("/Type", "/EmbeddedFile"); efS.Elements.SetName("/Subtype", "/text#2Fxml");
-      var prm = new PdfDictionary(doc); prm.Elements.SetInteger("/Size", xmlBytes.Length); prm.Elements.SetDateTime("/ModDate", DateTime.Now);
-      efS.Elements.SetObject("/Params", prm); efS.CreateStream(xmlBytes); doc.Internals.AddObject(efS);
-      var efD = new PdfDictionary(doc); efD.Elements.SetReference("/F", efS); efD.Elements.SetReference("/UF", efS);
-      var fs = new PdfDictionary(doc); fs.Elements.SetName("/Type", "/Filespec"); fs.Elements.SetString("/F", xmlName); fs.Elements.SetString("/UF", xmlName);
-      fs.Elements.SetString("/Desc", "Factur-X / XRechnung 3.0 XML"); fs.Elements.SetName("/AFRelationship", "/Alternative"); fs.Elements.SetObject("/EF", efD); doc.Internals.AddObject(fs);
-      var nd = doc.Internals.Catalog.Elements.GetDictionary("/Names") ?? new PdfDictionary(doc); doc.Internals.Catalog.Elements.SetObject("/Names", nd);
-      var ef = new PdfDictionary(doc); var na = new PdfArray(doc); na.Elements.Add(new PdfString(xmlName)); na.Elements.Add(fs.Reference!);
-      ef.Elements.SetObject("/Names", na); nd.Elements.SetObject("/EmbeddedFiles", ef);
-      var af = new PdfArray(doc); af.Elements.Add(fs.Reference!); doc.Internals.Catalog.Elements.SetObject("/AF", af);
-      EnsureSrgbOutputIntent(doc);
-      var now = DateTimeOffset.Now; doc.Info.ModificationDate = now.LocalDateTime; string iso = now.ToString("yyyy-MM-ddTHH:mm:sszzz");
-      string rdfNs = U("www.w3.org", "1999/02/22-rdf-syntax-ns") + "#"; string idNs = U("www.aiim.org", "pdfa/ns/id") + "/";
-      string extNs = U("www.aiim.org", "pdfa/ns/extension") + "/"; string schNs = U("www.aiim.org", "pdfa/ns/schema") + "/";
-      string prpNs = U("www.aiim.org", "pdfa/ns/property") + "/"; string xmpNs = U("https://adobe.com", "xap/1.0") + "/";
-      string fxNs = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#"; string tool = typeof(PdfRechnungsService).Namespace ?? "XRechnung";
-      string xmp = "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"" + rdfNs + "\">" +
-        "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"" + idNs + "\"><pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description>" +
-        "<rdf:Description rdf:about=\"\" xmlns:xmp=\"" + xmpNs + "\"><xmp:CreateDate>" + iso + "</xmp:CreateDate><xmp:ModifyDate>" + iso + "</xmp:ModifyDate><xmp:CreatorTool>" + tool + "</xmp:CreatorTool></rdf:Description>" +
-        "<rdf:Description rdf:about=\"\" xmlns:fx=\"" + fxNs + "\"><fx:DocumentType>INVOICE</fx:DocumentType><fx:DocumentFileName>factur-x.xml</fx:DocumentFileName><fx:Version>1.0</fx:Version><fx:ConformanceLevel>XRECHNUNG</fx:ConformanceLevel></rdf:Description>" +
-        "<rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\"><pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\">" +
-        "<pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema><pdfaSchema:namespaceURI>" + fxNs + "</pdfaSchema:namespaceURI><pdfaSchema:prefix>fx</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq>" +
-        "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentFileName</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>name of the embedded XML invoice file</pdfaProperty:description></rdf:li>" +
-        "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentType</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>INVOICE</pdfaProperty:description></rdf:li>" +
-        "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>Version</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The actual version of the ZUGFeRD data</pdfaProperty:description></rdf:li>" +
-        "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>ConformanceLevel</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The conformance level of the ZUGFeRD data</pdfaProperty:description></rdf:li>" +
-        "</rdf:Seq></pdfaSchema:property></rdf:li></rdf:Bag></pdfaExtension:schemas></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>";
-      var md = new PdfDictionary(doc); md.Elements.SetName("/Type", "/Metadata"); md.Elements.SetName("/Subtype", "/XML");
-      md.CreateStream(Encoding.UTF8.GetBytes(xmp)); doc.Internals.AddObject(md); doc.Internals.Catalog.Elements.SetReference("/Metadata", md);
-      doc.Save(tmp); }
-    try { File.Copy(tmp, zielPfad, true); } catch { } finally { if (File.Exists(tmp)) File.Delete(tmp); } }
-  static void EnsureSrgbOutputIntent(PdfDocument doc) {
-    if (doc.Internals.Catalog.Elements.ContainsKey("/OutputIntents")) return;
-    string icc = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"spool\drivers\color\sRGB Color Space Profile.icm");
-    if (!File.Exists(icc)) return;
-    var st = new PdfDictionary(doc); st.Elements.SetInteger("/N", 3); st.CreateStream(File.ReadAllBytes(icc)); doc.Internals.AddObject(st);
-    var oi = new PdfDictionary(doc); oi.Elements.SetName("/Type", "/OutputIntent"); oi.Elements.SetName("/S", "/GTS_PDFA1");
-    oi.Elements.SetString("/OutputConditionIdentifier", "sRGB IEC61966-2.1"); oi.Elements.SetString("/Info", "sRGB IEC61966-2.1");
-    oi.Elements.SetReference("/DestOutputProfile", st); doc.Internals.AddObject(oi);
-    var arr = new PdfArray(doc); arr.Elements.Add(oi.Reference!); doc.Internals.Catalog.Elements.SetObject("/OutputIntents", arr); } }
+
+public static partial class PdfRechnungsService
+{
+    static string U(string h, string p) => $"http://{h.TrimStart(':', '/')}/{p.TrimStart('/')}";
+
+    public static void BetteXmlInPdfEin(string quellPfad, string zielPfad, byte[] xmlBytes)
+    {
+        string tmp = $"{zielPfad}.tmp";
+        string xmp;
+        using (var doc = PdfReader.Open(quellPfad, PdfDocumentOpenMode.Modify))
+        {
+            doc.Version = 17;
+            const string xmlName = "factur-x.xml";
+            var efS = new PdfDictionary(doc);
+            efS.Elements.SetName("/Type", "/EmbeddedFile");
+            efS.Elements.SetName("/Subtype", "/text#2Fxml");
+            var prm = new PdfDictionary(doc);
+            prm.Elements.SetInteger("/Size", xmlBytes.Length);
+            prm.Elements.SetDateTime("/ModDate", DateTime.Now);
+            efS.Elements.SetObject("/Params", prm);
+            efS.CreateStream(xmlBytes);
+            doc.Internals.AddObject(efS);
+
+            var efD = new PdfDictionary(doc);
+            efD.Elements.SetReference("/F", efS);
+            efD.Elements.SetReference("/UF", efS);
+
+            var fs = new PdfDictionary(doc);
+            fs.Elements.SetName("/Type", "/Filespec");
+            fs.Elements.SetString("/F", xmlName);
+            fs.Elements.SetString("/UF", xmlName);
+            fs.Elements.SetString("/Desc", "Factur-X / XRechnung 3.0 XML");
+            fs.Elements.SetName("/AFRelationship", "/Data");
+            fs.Elements.SetObject("/EF", efD);
+            doc.Internals.AddObject(fs);
+
+            var nd = doc.Internals.Catalog.Elements.GetDictionary("/Names") ?? new PdfDictionary(doc);
+            doc.Internals.Catalog.Elements.SetObject("/Names", nd);
+            var ef = new PdfDictionary(doc);
+            var na = new PdfArray(doc);
+            na.Elements.Add(new PdfString(xmlName));
+            na.Elements.Add(fs.Reference!);
+            ef.Elements.SetObject("/Names", na);
+            nd.Elements.SetObject("/EmbeddedFiles", ef);
+
+            var af = new PdfArray(doc);
+            af.Elements.Add(fs.Reference!);
+            doc.Internals.Catalog.Elements.SetObject("/AF", af);
+
+            EnsureSrgbOutputIntent(doc);
+            xmp = BaueFacturXXmp();
+            var md = new PdfDictionary(doc);
+            md.Elements.SetName("/Type", "/Metadata");
+            md.Elements.SetName("/Subtype", "/XML");
+            md.CreateStream(Encoding.UTF8.GetBytes(xmp));
+            doc.Internals.AddObject(md);
+            doc.Internals.Catalog.Elements.SetReference("/Metadata", md);
+            doc.Save(tmp);
+        }
+        MacheMetadataUnkomprimiert(tmp, zielPfad, Encoding.UTF8.GetBytes(xmp));
+        if (File.Exists(tmp)) try { File.Delete(tmp); } catch { }
+    }
+    private static string BaueFacturXXmp()
+    {
+        var now = DateTimeOffset.Now;
+        string iso = now.ToString("yyyy-MM-ddTHH:mm:sszzz");
+        string rdfNs = U("www.w3.org", "1999/02/22-rdf-syntax-ns") + "#";
+        string idNs = U("www.aiim.org", "pdfa/ns/id") + "/";
+        string extNs = U("www.aiim.org", "pdfa/ns/extension") + "/";
+        string schNs = U("www.aiim.org", "pdfa/ns/schema") + "/";
+        string prpNs = U("www.aiim.org", "pdfa/ns/property") + "/";
+        string xmpNs = U("https://adobe.com", "xap/1.0") + "/";
+        string fxNs = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";
+        return "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?><x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"" + rdfNs + "\">" +
+            "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"" + idNs + "\"><pdfaid:part>3</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description>" +
+            "<rdf:Description rdf:about=\"\" xmlns:xmp=\"" + xmpNs + "\"><xmp:CreateDate>" + iso + "</xmp:CreateDate><xmp:ModifyDate>" + iso + "</xmp:ModifyDate><xmp:CreatorTool>XRechnung</xmp:CreatorTool></rdf:Description>" +
+            "<rdf:Description rdf:about=\"\" xmlns:fx=\"" + fxNs + "\"><fx:DocumentType>INVOICE</fx:DocumentType><fx:DocumentFileName>factur-x.xml</fx:DocumentFileName><fx:Version>1.0</fx:Version><fx:ConformanceLevel>XRECHNUNG</fx:ConformanceLevel></rdf:Description>" +
+            "<rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\"><pdfaExtension:schemas><rdf:Bag><rdf:li rdf:parseType=\"Resource\">" +
+            "<pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema><pdfaSchema:namespaceURI>" + fxNs + "</pdfaSchema:namespaceURI><pdfaSchema:prefix>fx</pdfaSchema:prefix><pdfaSchema:property><rdf:Seq>" +
+            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentFileName</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>name of the embedded XML invoice file</pdfaProperty:description></rdf:li>" +
+            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentType</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>INVOICE</pdfaProperty:description></rdf:li>" +
+            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>Version</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The actual version of the ZUGFeRD data</pdfaProperty:description></rdf:li>" +
+            "<rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>ConformanceLevel</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The conformance level of the ZUGFeRD data</pdfaProperty:description></rdf:li>" +
+            "</rdf:Seq></pdfaSchema:property></rdf:li></rdf:Bag></pdfaExtension:schemas></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>";
+    }
+
+    private static void MacheMetadataUnkomprimiert(string srcPdf, string dstPdf, byte[] xmpBytes)
+    {
+        byte[] pdf = File.ReadAllBytes(srcPdf);
+        string latin = Encoding.Latin1.GetString(pdf);
+        var m = Regex.Match(latin, @"(\d+)\s+0\s+obj\s*<<[^>]*?/Subtype\s*/XML[^>]*?>>\s*stream\r?\n", RegexOptions.Singleline);
+        if (!m.Success) { File.Copy(srcPdf, dstPdf, true); return; }
+        int objNum = int.Parse(m.Groups[1].Value);
+        int objStart = m.Index;
+        int endObj = latin.IndexOf("endobj", m.Index + m.Length, StringComparison.Ordinal);
+        if (endObj < 0) { File.Copy(srcPdf, dstPdf, true); return; }
+        endObj += 6;
+        byte[] neuObj = Encoding.Latin1.GetBytes($"{objNum} 0 obj\n<</Type/Metadata/Subtype/XML/Length {xmpBytes.Length}>>\nstream\n")
+            .Concat(xmpBytes).Concat(Encoding.Latin1.GetBytes("\nendstream\nendobj")).ToArray();
+        int delta = neuObj.Length - (endObj - objStart);
+        byte[] outBytes = pdf[..objStart].Concat(neuObj).Concat(pdf[endObj..]).ToArray();
+        string outLatin = Encoding.Latin1.GetString(outBytes);
+        int xrefPos = outLatin.LastIndexOf("\nxref", StringComparison.Ordinal);
+        if (xrefPos > 0)
+        {
+            xrefPos++;
+            string head = outLatin[..xrefPos];
+            string tail = outLatin[xrefPos..];
+            tail = Regex.Replace(tail, @"^(\d{10})(\s+\d{5}\s+n\r?\n)", x =>
+            {
+                long off = long.Parse(x.Groups[1].Value);
+                if (off > objStart) off += delta;
+                return off.ToString("D10") + x.Groups[2].Value;
+            }, RegexOptions.Multiline);
+            tail = Regex.Replace(tail, @"(startxref\r?\n)(\d+)", x => x.Groups[1].Value + xrefPos);
+            outBytes = Encoding.Latin1.GetBytes(head + tail);
+        }
+        File.WriteAllBytes(dstPdf, outBytes);
+    }
+
+    private static void EnsureSrgbOutputIntent(PdfDocument doc)
+    {
+        if (doc.Internals.Catalog.Elements.ContainsKey("/OutputIntents")) return;
+        string icc = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"spool\drivers\color\sRGB Color Space Profile.icm");
+        if (!File.Exists(icc)) return;
+        var st = new PdfDictionary(doc);
+        st.Elements.SetInteger("/N", 3);
+        st.CreateStream(File.ReadAllBytes(icc));
+        doc.Internals.AddObject(st);
+        var oi = new PdfDictionary(doc);
+        oi.Elements.SetName("/Type", "/OutputIntent");
+        oi.Elements.SetName("/S", "/GTS_PDFA1");
+        oi.Elements.SetString("/OutputConditionIdentifier", "sRGB IEC61966-2.1");
+        oi.Elements.SetString("/Info", "sRGB IEC61966-2.1");
+        oi.Elements.SetReference("/DestOutputProfile", st);
+        doc.Internals.AddObject(oi);
+        var arr = new PdfArray(doc);
+        arr.Elements.Add(oi.Reference!);
+        doc.Internals.Catalog.Elements.SetObject("/OutputIntents", arr);
+    }
+}
 === FILE: src\PdfRechnungsService.Extract.cs ===
 using System.Globalization;
 using System.Text;
