@@ -332,7 +332,7 @@ public static partial class PdfRechnungsService
             const string xmlName = "factur-x.xml";
             var efS = new PdfDictionary(doc);
             efS.Elements.SetName("/Type", "/EmbeddedFile");
-            efS.Elements.SetName("/Subtype", "/text#2Fxml");
+            efS.Elements["/Subtype"] = new PdfName("/text/xml");
             var prm = new PdfDictionary(doc);
             prm.Elements.SetInteger("/Size", xmlBytes.Length);
             prm.Elements.SetDateTime("/ModDate", DateTime.Now);
@@ -346,7 +346,7 @@ public static partial class PdfRechnungsService
 
             var fs = new PdfDictionary(doc);
             fs.Elements.SetName("/Type", "/Filespec");
-            fs.Elements.SetName("/Subtype", "/text#2Fxml");
+            fs.Elements["/Subtype"] = new PdfName("/text/xml");
             fs.Elements.SetString("/F", xmlName);
             fs.Elements.SetString("/UF", xmlName);
             fs.Elements.SetString("/Desc", "Factur-X / XRechnung 3.0 XML");
@@ -456,14 +456,15 @@ public static partial class PdfRechnungsService
         ushort U16(int o) => (ushort)((ttf[o] << 8) | ttf[o + 1]);
         uint U32(int o) => (uint)((ttf[o] << 24) | (ttf[o + 1] << 16) | (ttf[o + 2] << 8) | ttf[o + 3]);
         var tabs = new Dictionary<string, int>();
-        int num = U16(4);
-        for (int i = 0; i < num; i++) tabs[Encoding.ASCII.GetString(ttf, 12 + i * 16, 4)] = (int)U32(12 + i * 16 + 8);
+        for (int i = 0; i < U16(4); i++) tabs[Encoding.ASCII.GetString(ttf, 12 + i * 16, 4)] = (int)U32(12 + i * 16 + 8);
         int upm = U16(tabs["head"] + 18), nHm = U16(tabs["hhea"] + 34), hmtx = tabs["hmtx"], cmap = tabs["cmap"], sub = 0;
-        for (int i = 0; i < U16(cmap + 2); i++) if (U16(cmap + 4 + i * 8 + 2) is 1 or 3) { sub = cmap + (int)U32(cmap + 4 + i * 8 + 4); break; }
+        for (int i = 0; i < U16(cmap + 2); i++) if (U16(cmap + 4 + i * 8) == 3 && U16(cmap + 4 + i * 8 + 2) == 1) { sub = cmap + (int)U32(cmap + 4 + i * 8 + 4); break; }
         int segs = U16(sub + 6) / 2, endP = sub + 14, startP = endP + segs * 2 + 2, deltaP = startP + segs * 2, rangeP = deltaP + segs * 2;
+        var win1252 = Encoding.GetEncoding(1252);
         var res = new int[224];
-        for (int ch = 32; ch <= 255; ch++)
+        for (int b = 32; b <= 255; b++)
         {
+            int ch = win1252.GetString([(byte)b])[0];
             int gid = 0;
             for (int s = 0; s < segs; s++)
             {
@@ -471,7 +472,7 @@ public static partial class PdfRechnungsService
                 if (ch >= st && ch <= e) { int ro = U16(rangeP + s * 2), dl = (short)U16(deltaP + s * 2); gid = ro == 0 ? ((ch + dl) & 0xFFFF) : U16(rangeP + s * 2 + ro + (ch - st) * 2); break; }
             }
             int aw = gid < nHm ? U16(hmtx + gid * 4) : U16(hmtx + (nHm - 1) * 4);
-            res[ch - 32] = (int)Math.Round(aw * 1000.0 / upm);
+            res[b - 32] = (int)Math.Round(aw * 1000.0 / upm);
         }
         return res;
     }
@@ -480,9 +481,9 @@ public static partial class PdfRechnungsService
         string iso = DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:sszzz");
         string rdfNs = U("www.w3.org", "1999/02/22-rdf-syntax-ns") + "#";
         string idNs = U("www.aiim.org", "pdfa/ns/id") + "/";
-        string extNs = U("www.aiim.org", "pdfa/ns/extension") + "/";
-        string schNs = U("www.aiim.org", "pdfa/ns/schema") + "/";
-        string prpNs = U("www.aiim.org", "pdfa/ns/property") + "/";
+        string extNs = U("www.aiim.org", "pdfa/ns/extension") + "#";
+        string schNs = U("www.aiim.org", "pdfa/ns/schema") + "#";
+        string prpNs = U("www.aiim.org", "pdfa/ns/property") + "#";
         string xmpNs = U("https://adobe.com", "xap/1.0") + "/";
         string dcNs = U("purl.org", "dc/elements/1.1") + "/";
         string pdfNs = U("https://adobe.com", "pdf/1.3") + "/";
