@@ -374,6 +374,7 @@ public static partial class PdfRechnungsService
         MacheMetadataUnkomprimiert(tmp, zielPfad, Encoding.UTF8.GetBytes(xmp));
         if (File.Exists(tmp)) try { File.Delete(tmp); } catch { }
     }
+
     private static void BereinigePdfFuerPdfA3(PdfDocument doc)
     {
         if (doc.Internals.Catalog.Elements.ContainsKey("/Metadata"))
@@ -445,7 +446,6 @@ public static partial class PdfRechnungsService
         foreach (int w in LeseTtfBreiten(ttf)) widths.Elements.Add(new PdfInteger(w));
         font.Elements.SetObject("/Widths", widths);
     }
-
     private static int[] LeseTtfBreiten(byte[] ttf)
     {
         ushort U16(int o) => (ushort)((ttf[o] << 8) | ttf[o + 1]);
@@ -470,6 +470,7 @@ public static partial class PdfRechnungsService
         }
         return res;
     }
+
     private static string BaueFacturXXmp()
     {
         string rdfNs = U("www.w3.org", "1999/02/22-rdf-syntax-ns") + "#";
@@ -477,21 +478,22 @@ public static partial class PdfRechnungsService
         string extNs = U("www.aiim.org", "pdfa/ns/extension") + "#";
         string schNs = U("www.aiim.org", "pdfa/ns/schema") + "#";
         string prpNs = U("www.aiim.org", "pdfa/ns/property") + "#";
+        string typNs = U("www.aiim.org", "pdfa/ns/type") + "#";
         string fxNs = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";
         return "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n" +
             "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n" +
-            "  <rdf:RDF xmlns:rdf=\"" + rdfNs + "\">\n" +
-            "    <rdf:Description rdf:about=\"\" xmlns:pdfaid=\"" + idNs + "\">\n" +
+            "  <rdf:RDF xmlns:rdf=\"" + rdfNs + "\" xmlns:pdfaid=\"" + idNs + "\" xmlns:fx=\"" + fxNs + "\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\" xmlns:pdfaType=\"" + typNs + "\">\n" +
+            "    <rdf:Description rdf:about=\"\">\n" +
             "      <pdfaid:part>3</pdfaid:part>\n" +
             "      <pdfaid:conformance>B</pdfaid:conformance>\n" +
             "    </rdf:Description>\n" +
-            "    <rdf:Description rdf:about=\"\" xmlns:fx=\"" + fxNs + "\">\n" +
-            "      <fx:DocumentType>INVOICE</fx:DocumentType>\n" +
-            "      <fx:DocumentFileName>factur-x.xml</fx:DocumentFileName>\n" +
-            "      <fx:Version>1.0</fx:Version>\n" +
+            "    <rdf:Description rdf:about=\"\">\n" +
             "      <fx:ConformanceLevel>XRECHNUNG</fx:ConformanceLevel>\n" +
+            "      <fx:DocumentFileName>factur-x.xml</fx:DocumentFileName>\n" +
+            "      <fx:DocumentType>INVOICE</fx:DocumentType>\n" +
+            "      <fx:Version>1.0</fx:Version>\n" +
             "    </rdf:Description>\n" +
-            "    <rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\">\n" +
+            "    <rdf:Description rdf:about=\"\">\n" +
             "      <pdfaExtension:schemas>\n" +
             "        <rdf:Bag>\n" +
             "          <rdf:li rdf:parseType=\"Resource\">\n" +
