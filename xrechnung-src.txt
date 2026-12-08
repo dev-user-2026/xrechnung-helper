@@ -728,15 +728,18 @@ internal static class Program
 
     public static void HolePdcKetteNachVorne(Form? dlg = null)
     {
+        IntPtr vorschau = (_vorschauHwnd != IntPtr.Zero && IsWindow(_vorschauHwnd) && IsWindowVisible(_vorschauHwnd)) ? _vorschauHwnd : FindePdcFenster();
+        IntPtr main = vorschau != IntPtr.Zero ? GetWindow(vorschau, 4) : IntPtr.Zero;
+        if (main == IntPtr.Zero) main = FindePdcFenster();
+        if (main != IntPtr.Zero) { SetWindowPos(main, IntPtr.Zero, 0, 0, 0, 0, 0x0043); SetForegroundWindow(main); }
+        if (vorschau != IntPtr.Zero && vorschau != main) { SetWindowPos(vorschau, IntPtr.Zero, 0, 0, 0, 0, 0x0043); SetForegroundWindow(vorschau); }
         if (dlg != null && !dlg.IsDisposed && dlg.Visible)
-        {
-            SetWindowPos(dlg.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0003);
-            SetWindowPos(dlg.Handle, new IntPtr(-2), 0, 0, 0, 0, 0x0003);
-            BringWindowToTop(dlg.Handle);
-            SetForegroundWindow(dlg.Handle);
-            dlg.Activate();
-        }
+        { SetWindowPos(dlg.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0043); BringWindowToTop(dlg.Handle); SetForegroundWindow(dlg.Handle); dlg.Activate(); }
     }
+
+    [DllImport("user32.dll")] private static extern bool EnableWindow(IntPtr hWnd, bool bEnable);
+    [DllImport("user32.dll")] private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
 
     private static DialogResult ZeigeUeberPdc(Form dlg)
     {
@@ -747,15 +750,35 @@ internal static class Program
         { cx = (r.Left + r.Right) / 2; cy = (r.Top + r.Bottom) / 2; }
         var pos = new Point(Math.Max(20, cx - dlg.Width / 2), Math.Max(20, cy - dlg.Height / 2));
         dlg.StartPosition = FormStartPosition.Manual;
-        dlg.TopMost = true;
-        dlg.Load += (_, _) => dlg.Location = pos;
+        dlg.Load += (_, _) =>
+        {
+            dlg.Location = pos;
+            if (pdcHwnd != IntPtr.Zero && IsWindow(pdcHwnd))
+            {
+                SetWindowLongPtr(dlg.Handle, -8, pdcHwnd); // GWLP_HWNDPARENT = Druckvorschau -> immer über Druckvorschau, nie über anderen Apps!
+                EnableWindow(pdcHwnd, false);
+            }
+        };
         dlg.Shown += (_, _) =>
         {
             if (dlg.IsDisposed || !dlg.Visible) return;
             dlg.Location = pos;
             HolePdcKetteNachVorne(dlg);
         };
-        return dlg.ShowDialog();
+        var tmrZ = new System.Windows.Forms.Timer { Interval = 120 };
+        tmrZ.Tick += (_, _) =>
+        {
+            if (dlg.IsDisposed || !dlg.Visible || pdcHwnd == IntPtr.Zero || !IsWindow(pdcHwnd)) return;
+            IntPtr fg = GetForegroundWindow();
+            if (fg == pdcHwnd || GetWindow(fg, 4) == pdcHwnd) HolePdcKetteNachVorne(dlg);
+        };
+        tmrZ.Start();
+        try { return dlg.ShowDialog(); }
+        finally
+        {
+            tmrZ.Dispose();
+            if (pdcHwnd != IntPtr.Zero && IsWindow(pdcHwnd)) EnableWindow(pdcHwnd, true);
+        }
     }
     public static bool IstOutlookAktiv() => Process.GetProcessesByName("OUTLOOK").Length > 0;
 
