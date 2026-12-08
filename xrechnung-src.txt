@@ -728,16 +728,10 @@ internal static class Program
 
     public static void HolePdcKetteNachVorne(Form? dlg = null)
     {
-        IntPtr vorschau = (_vorschauHwnd != IntPtr.Zero && IsWindow(_vorschauHwnd) && IsWindowVisible(_vorschauHwnd)) ? _vorschauHwnd : FindePdcFenster();
-        IntPtr main = vorschau != IntPtr.Zero ? GetWindow(vorschau, 4) : IntPtr.Zero;
-        if (main == IntPtr.Zero) main = FindePdcFenster();
-        if (main != IntPtr.Zero) { SetWindowPos(main, IntPtr.Zero, 0, 0, 0, 0, 0x0043); SetForegroundWindow(main); }
-        if (vorschau != IntPtr.Zero && vorschau != main) { SetWindowPos(vorschau, IntPtr.Zero, 0, 0, 0, 0, 0x0043); SetForegroundWindow(vorschau); }
         if (dlg != null && !dlg.IsDisposed && dlg.Visible)
         { SetWindowPos(dlg.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0043); BringWindowToTop(dlg.Handle); SetForegroundWindow(dlg.Handle); dlg.Activate(); }
     }
 
-    [DllImport("user32.dll")] private static extern bool EnableWindow(IntPtr hWnd, bool bEnable);
     [DllImport("user32.dll")] private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
 
@@ -754,10 +748,7 @@ internal static class Program
         {
             dlg.Location = pos;
             if (pdcHwnd != IntPtr.Zero && IsWindow(pdcHwnd))
-            {
-                SetWindowLongPtr(dlg.Handle, -8, pdcHwnd); // GWLP_HWNDPARENT = Druckvorschau -> immer über Druckvorschau, nie über anderen Apps!
-                EnableWindow(pdcHwnd, false);
-            }
+                SetWindowLongPtr(dlg.Handle, -8, pdcHwnd);
         };
         dlg.Shown += (_, _) =>
         {
@@ -765,20 +756,7 @@ internal static class Program
             dlg.Location = pos;
             HolePdcKetteNachVorne(dlg);
         };
-        var tmrZ = new System.Windows.Forms.Timer { Interval = 120 };
-        tmrZ.Tick += (_, _) =>
-        {
-            if (dlg.IsDisposed || !dlg.Visible || pdcHwnd == IntPtr.Zero || !IsWindow(pdcHwnd)) return;
-            IntPtr fg = GetForegroundWindow();
-            if (fg == pdcHwnd || GetWindow(fg, 4) == pdcHwnd) HolePdcKetteNachVorne(dlg);
-        };
-        tmrZ.Start();
-        try { return dlg.ShowDialog(); }
-        finally
-        {
-            tmrZ.Dispose();
-            if (pdcHwnd != IntPtr.Zero && IsWindow(pdcHwnd)) EnableWindow(pdcHwnd, true);
-        }
+        return dlg.ShowDialog();
     }
     public static bool IstOutlookAktiv() => Process.GetProcessesByName("OUTLOOK").Length > 0;
 
