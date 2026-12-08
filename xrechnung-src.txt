@@ -187,7 +187,6 @@ public class PdC54AdsRepository(string connStr)
         using var conn = new OdbcConnection(connStr);
         conn.Open();
 
-        // 1. Rechnungskopf aus FACTUUR + Zahlungsbedingung aus BT_COND
         using var cmdKopf = conn.CreateCommand();
         cmdKopf.CommandText = @"
             SELECT TOP 1 f.*, b.BT_TEKST, b.BT_DAGEN
@@ -231,7 +230,6 @@ public class PdC54AdsRepository(string connStr)
                 SellerPhone = "0 57 72 / 48 68 698"
             };
         }
-
         var alleEmails = new List<string>();
         void FuegeEmailsHinzu(string rawMail, bool nachVorne = false)
         {
@@ -244,9 +242,7 @@ public class PdC54AdsRepository(string connStr)
                 else alleEmails.Add(m);
             }
         }
-        
 
-        // 2. Fehlende Kunden-Stammdaten (z. B. USt-ID) aus LK_KLANT ergänzen
         if (!string.IsNullOrWhiteSpace(rechnung.KundenNummer))
         {
             using var cmdKlant = conn.CreateCommand();
@@ -255,7 +251,10 @@ public class PdC54AdsRepository(string connStr)
             using var rk = cmdKlant.ExecuteReader();
             if (rk.Read())
             {
-                if (string.IsNullOrWhiteSpace(rechnung.KundenName)) rechnung.KundenName = Str(rk, "KL_NAAM");
+                string klNaam = Str(rk, "KL_NAAM");
+                if ((string.IsNullOrWhiteSpace(rechnung.KundenName) || rechnung.KundenName.Equals("Rechnungen", StringComparison.OrdinalIgnoreCase))
+                    && !string.IsNullOrWhiteSpace(klNaam) && !klNaam.Equals("Rechnungen", StringComparison.OrdinalIgnoreCase))
+                    rechnung.KundenName = klNaam;
                 if (string.IsNullOrWhiteSpace(rechnung.Strasse)) rechnung.Strasse = Str(rk, "KL_ADRES");
                 if (string.IsNullOrWhiteSpace(rechnung.Plz)) rechnung.Plz = Str(rk, "KL_ADPOST");
                 if (string.IsNullOrWhiteSpace(rechnung.Ort)) rechnung.Ort = Str(rk, "KL_PLAATS");
@@ -265,7 +264,6 @@ public class PdC54AdsRepository(string connStr)
             }
         }
 
-        // 3. Pflichtprüfung: Ansprechpartner mit Nachnamen "Rechnungen" (CP_NAAM) + alle weiteren Kunden-E-Mails aus CP_PERS laden
         using (var cmdCp = conn.CreateCommand())
         {
             cmdCp.CommandText = "SELECT * FROM CP_PERS WHERE CP_TEKST = ? OR CP_DEBNR = ?";
@@ -285,7 +283,7 @@ public class PdC54AdsRepository(string connStr)
             }
         }
         rechnung.KundenEmails = alleEmails;
-        // 4. Rechnungspositionen aus FACREGEL laden
+
         using var cmdPos = conn.CreateCommand();
         cmdPos.CommandText = "SELECT * FROM FACREGEL WHERE FR_NR = ? ORDER BY FR_POS";
         cmdPos.Parameters.Add(new OdbcParameter("@p2", OdbcType.VarChar) { Value = rechnungsNummer });
