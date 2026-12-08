@@ -232,3 +232,16 @@
 [2026-12-08 15:20:18] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
 [2026-12-08 15:20:21] Abbruch bei Ueberschreiben.
 [2026-12-08 15:20:23] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
+[2026-12-08 15:24:45] === xrechnung v0.2.0.0 gestartet ===
+[2026-12-08 15:24:45] MAPI-Proxy aktiv: 'C:\Users\Developer\AppData\Local\XRechnung\mapi\xrechnung_mapi32.dll' (Outlook='C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL').
+[2026-12-08 15:24:45] Temp-Watcher aktiv: C:\Users\Developer\AppData\Local\Temp\
+[2026-12-08 15:25:01] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
+[2026-12-08 15:25:30] Abbruch bei Ueberschreiben.
+[2026-12-08 15:25:32] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
+[2026-12-08 15:25:34] Abbruch bei Ueberschreiben.
+[2026-12-08 15:25:39] Verarbeite Rechnung '26-00150' aus 'Rechnung 26-00150.pdf'.
+[2026-12-08 15:25:41] Abbruch bei Ueberschreiben.
+[2026-12-08 15:25:43] Fehler: System.IO.FileNotFoundException: Could not find file 'C:\Users\Developer\AppData\Local\Temp\Rechnung 26-00150.pdf'.
+File name: 'C:\Users\Developer\AppData\Local\Temp\Rechnung 26-00150.pdf'
+   at System.IO.FileSystem.CopyFile(String sourceFullPath, String destFullPath, Boolean overwrite)
+   at xrechnung.Program.VerarbeitePdf(String pfad) in C:\MyProjects\Development\xrechnungen\xrechnung\src\Program.cs:line 168

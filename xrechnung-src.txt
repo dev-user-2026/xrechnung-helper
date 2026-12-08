@@ -566,13 +566,12 @@ internal static class Program
         catch (Exception ex) { Log($"Settings Fehler: {ex.Message}"); }
     }
 
-    private static readonly HashSet<string> _startIgnore = new(StringComparer.OrdinalIgnoreCase);
-
     private static void UeberwacheTempOrdner()
     {
         string tempDir = Path.GetTempPath();
         foreach (string alt in Directory.EnumerateFiles(tempDir, "*.pdf"))
-            _startIgnore.Add(alt);
+            if (!Path.GetFileName(alt).StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase))
+                try { File.Delete(alt); } catch { }
 
         using var fsw = new FileSystemWatcher(tempDir, "*.pdf")
         {
@@ -587,27 +586,24 @@ internal static class Program
             if (string.IsNullOrWhiteSpace(p) || !p.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return;
             string name = Path.GetFileName(p);
             if (p.Contains(@"\xr_versand\", StringComparison.OrdinalIgnoreCase) || name.StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase)) return;
-            _startIgnore.Remove(p);
             Task.Run(() => VerarbeitePdf(p));
         }
         fsw.Created += Handle; fsw.Changed += Handle; fsw.Renamed += (s, e) => Handle(s, e);
         Log($"Temp-Watcher aktiv: {tempDir}");
         while (true)
         {
-            Thread.Sleep(250);
+            Thread.Sleep(200);
             try
             {
                 foreach (string p in Directory.EnumerateFiles(tempDir, "*.pdf"))
                 {
                     if (Path.GetFileName(p).StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase)) continue;
-                    if (_startIgnore.Contains(p)) continue;
                     Task.Run(() => VerarbeitePdf(p));
                 }
             }
             catch { }
         }
     }
-
     private static void VerarbeitePdf(string pfad)
     {
         if (!_aktiv.TryAdd(pfad, 0)) return;
@@ -630,7 +626,7 @@ internal static class Program
             File.Copy(pfad, kopie, true);
 
             var pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie);
-            if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) { _startIgnore.Add(pfad); return; }
+            if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) { return; }
 
             verarbeitet = true;
             Log($"Verarbeite Rechnung '{pdfDaten.RechnungsNummer}' aus '{Path.GetFileName(pfad)}'.");
