@@ -381,13 +381,11 @@ internal static class Program
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hWnd, uint gaFlags);
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
-    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
-    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point pt);
@@ -582,14 +580,10 @@ internal static class Program
         IntPtr vorschau = (_vorschauHwnd != IntPtr.Zero && IsWindow(_vorschauHwnd) && IsWindowVisible(_vorschauHwnd)) ? _vorschauHwnd : FindePdcFenster();
         IntPtr main = vorschau != IntPtr.Zero ? GetWindow(vorschau, 4) : IntPtr.Zero;
         if (main == IntPtr.Zero) main = FindePdcFenster();
-        IntPtr fg = GetForegroundWindow();
-        uint fgTid = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out _) : 0;
-        uint myTid = GetCurrentThreadId();
-        if (fgTid != 0 && fgTid != myTid) AttachThreadInput(fgTid, myTid, true);
-        if (main != IntPtr.Zero) { BringWindowToTop(main); SetForegroundWindow(main); }
-        if (vorschau != IntPtr.Zero && vorschau != main) { BringWindowToTop(vorschau); SetForegroundWindow(vorschau); }
-        if (dlg != null && !dlg.IsDisposed && dlg.Visible) { BringWindowToTop(dlg.Handle); SetForegroundWindow(dlg.Handle); dlg.Activate(); }
-        if (fgTid != 0 && fgTid != myTid) AttachThreadInput(fgTid, myTid, false);
+        if (main != IntPtr.Zero) { SetWindowPos(main, IntPtr.Zero, 0, 0, 0, 0, 0x0043); SetForegroundWindow(main); }
+        if (vorschau != IntPtr.Zero && vorschau != main) { SetWindowPos(vorschau, IntPtr.Zero, 0, 0, 0, 0, 0x0043); SetForegroundWindow(vorschau); }
+        if (dlg != null && !dlg.IsDisposed && dlg.Visible)
+        { SetWindowPos(dlg.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0043); BringWindowToTop(dlg.Handle); SetForegroundWindow(dlg.Handle); dlg.Activate(); }
     }
 
     private static DialogResult ZeigeUeberPdc(Form dlg)
@@ -611,6 +605,7 @@ internal static class Program
         HolePdcKetteNachVorne();
         return res;
     }
+
     public static bool IstOutlookAktiv() => Process.GetProcessesByName("OUTLOOK").Length > 0;
 
     public static async Task StarteOutlookImHintergrundAsync(Form dlg)
@@ -627,7 +622,6 @@ internal static class Program
         await Task.Delay(400);
         if (!dlg.IsDisposed) HolePdcKetteNachVorne(dlg);
     }
-
     private static IntPtr FindeTopFensterMitSystemButtons(IntPtr startHwnd)
     {
         const int GWL_STYLE = -16, WS_CAPTION = 0x00C00000, WS_SYSMENU = 0x00080000, WS_MINIMIZEBOX = 0x00020000, WS_MAXIMIZEBOX = 0x00010000;
