@@ -50,32 +50,22 @@ internal static class MapiProxyManager
     {
         try
         {
-            foreach (string f in new[] { @"C:\PDC\mapi32.dll", @"C:\PDC\olmapi32.dll", @"C:\PDC\xrechnung_mapi_core32.dll" })
-                if (File.Exists(f)) try { File.Delete(f); } catch { }
-
             string ziel = Path.Combine(AppContext.BaseDirectory, "xrechnung_mapi32.dll");
             if (!File.Exists(ziel)) return;
 
-            foreach (RegistryKey root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+            foreach (string baseKey in new[] { @"Software\Clients\Mail", @"Software\WOW6432Node\Clients\Mail" })
             {
-                foreach (string baseKey in new[] { @"Software\Clients\Mail", @"Software\WOW6432Node\Clients\Mail" })
+                using var mail = Registry.CurrentUser.CreateSubKey(baseKey, true);
+                mail?.SetValue("", "Microsoft Outlook");
+                mail?.DeleteSubKeyTree("XRechnungMapi", false);
+                using var ol = Registry.CurrentUser.CreateSubKey($@"{baseKey}\Microsoft Outlook", true);
+                if (ol != null)
                 {
-                    try
-                    {
-                        using var mail = root.CreateSubKey(baseKey, true);
-                        mail?.SetValue("", "Microsoft Outlook");
-                        mail?.DeleteSubKeyTree("XRechnungMapi", false);
-                        using var ol = root.CreateSubKey($@"{baseKey}\Microsoft Outlook", true);
-                        if (ol != null)
-                        {
-                            ol.SetValue("DLLPath", ziel);
-                            ol.SetValue("DLLPathEx", ziel);
-                        }
-                    }
-                    catch { }
+                    ol.SetValue("DLLPath", ziel);
+                    ol.SetValue("DLLPathEx", ziel);
                 }
             }
-            if (loggen) Program.Log($"MAPI-Proxy auf 'Microsoft Outlook' DLLPathEx aktiv: '{ziel}'.");
+            if (loggen) Program.Log($"HKCU MAPI-Proxy aktiv: '{ziel}'.");
         }
         catch (Exception ex) { if (loggen) Program.Log($"MAPI-Proxy Setup Fehler: {ex.Message}"); }
     }
