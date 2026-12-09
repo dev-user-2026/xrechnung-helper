@@ -74,33 +74,34 @@ internal static class MapiProxyManager
             if (!File.Exists(dllPfad)) return;
 
             string realOutlook = ErmittleEchteOutlookMapiDll();
-            foreach (string baseKey in new[] { @"Software\Clients\Mail", @"Software\WOW6432Node\Clients\Mail" })
+            foreach (RegistryKey root in new[] { Registry.CurrentUser, Registry.LocalMachine })
             {
-                using var mailRoot = Registry.CurrentUser.CreateSubKey(baseKey, true);
-                mailRoot?.SetValue("", ClientKeyName);
-
-                using var clientKey = Registry.CurrentUser.CreateSubKey($@"{baseKey}\{ClientKeyName}", true);
-                if (clientKey != null)
+                foreach (string baseKey in new[] { @"Software\Clients\Mail", @"Software\WOW6432Node\Clients\Mail" })
                 {
-                    clientKey.SetValue("", "XRechnung MAPI Proxy");
-                    clientKey.SetValue("DLLPath", dllPfad);
-                    clientKey.SetValue("DLLPathEx", dllPfad);
-                    if (!string.IsNullOrWhiteSpace(realOutlook))
-                        clientKey.SetValue("RealOutlookMapi", realOutlook);
+                    try
+                    {
+                        using var mailRoot = root.CreateSubKey(baseKey, true);
+                        mailRoot?.SetValue("", ClientKeyName);
+                        using var clientKey = root.CreateSubKey($@"{baseKey}\{ClientKeyName}", true);
+                        if (clientKey != null)
+                        {
+                            clientKey.SetValue("", "XRechnung MAPI Proxy");
+                            clientKey.SetValue("DLLPath", dllPfad);
+                            clientKey.SetValue("DLLPathEx", dllPfad);
+                            if (!string.IsNullOrWhiteSpace(realOutlook)) clientKey.SetValue("RealOutlookMapi", realOutlook);
+                        }
+                    }
+                    catch { }
                 }
             }
-            if (loggen) Program.Log($"MAPI-Proxy aktiv: '{dllPfad}' (Outlook='{realOutlook}').");
+            if (loggen) Program.Log($"MAPI-Proxy aktiv (HKCU+HKLM): '{dllPfad}' (Outlook='{realOutlook}').");
         }
         catch (Exception ex) { if (loggen) Program.Log($"MAPI-Proxy Registrierung Fehler: {ex.Message}"); }
     }
 
     private static string ErmittleEchteOutlookMapiDll()
     {
-        foreach (string regPfad in new[]
-        {
-            @"SOFTWARE\WOW6432Node\Clients\Mail\Microsoft Outlook",
-            @"SOFTWARE\Clients\Mail\Microsoft Outlook"
-        })
+        foreach (string regPfad in new[] { @"SOFTWARE\WOW6432Node\Clients\Mail\Microsoft Outlook", @"SOFTWARE\Clients\Mail\Microsoft Outlook" })
         {
             using var k = Registry.LocalMachine.OpenSubKey(regPfad, false);
             string? val = (k?.GetValue("DLLPathEx") as string) ?? (k?.GetValue("DLLPath") as string);
@@ -740,7 +741,6 @@ namespace xrechnung;
 internal static class Program {
   sealed class HwndOwner(IntPtr h) : IWin32Window { public IntPtr Handle => h; }
   static readonly ConcurrentDictionary<string, byte> _aktiv = new(StringComparer.OrdinalIgnoreCase), _aktivRgNr = new(StringComparer.OrdinalIgnoreCase);
-  static readonly ConcurrentDictionary<string, DateTime> _letzteZeit = new(StringComparer.OrdinalIgnoreCase);
   static readonly Regex _rgRe = new(@"\d{2}-\d{5}", RegexOptions.Compiled);
   static readonly string _logPfad = ErmittleLogPfad();
   static SynchronizationContext? _uiCtx; static string _connStr = "DSN=remote_ads;", _pdfAusgabeOrdner = @"C:\scan"; static IntPtr _vorschauHwnd;
@@ -795,14 +795,11 @@ internal static class Program {
     while (true) { Thread.Sleep(200); try { foreach (string f in Directory.EnumerateFiles(tempDir, "*.pdf")) if (IstRechnungsPdf(f)) Task.Run(() => VerarbeitePdf(f)); } catch { } }
   }
   static void VerarbeitePdf(string pfad) {
-    if (!File.Exists(pfad)) return;
-    DateTime mtime = File.GetLastWriteTimeUtc(pfad);
-    if (_letzteZeit.TryGetValue(pfad, out var altZeit) && mtime == altZeit) return;
-    if (!_aktiv.TryAdd(pfad, 0)) return;
-    string? kopie = null, fertigPdf = null, rgNrLock = null; bool gesendet = false;
+    if (!File.Exists(pfad) || !_aktiv.TryAdd(pfad, 0)) return;
+    string? kopie = null, fertigPdf = null, rgNrLock = null;
     try {
       string tempDir = Path.GetTempPath(); kopie = Path.Combine(tempDir, $"xr_work_{Guid.NewGuid():N}.pdf"); bool bereit = false;
-      for (int i = 0; i < 60; i++) { try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); if (fs.Length > 1024) { using var dst = new FileStream(kopie, FileMode.Create, FileAccess.Write, FileShare.None); fs.CopyTo(dst); mtime = File.GetLastWriteTimeUtc(pfad); bereit = true; break; } } catch { } Thread.Sleep(25); }
+      for (int i = 0; i < 60; i++) { try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); if (fs.Length > 1024) { using var dst = new FileStream(kopie, FileMode.Create, FileAccess.Write, FileShare.None); fs.CopyTo(dst); bereit = true; break; } } catch { } Thread.Sleep(25); }
       if (!bereit) return;
       PdfRechnungsDaten pdfDaten; try { pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie); } catch { return; }
       if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer) || !_aktivRgNr.TryAdd(pdfDaten.RechnungsNummer, 0)) return;
@@ -823,7 +820,7 @@ internal static class Program {
       AufUiThread(() => {
         using (var v = new ValidierungsDialog(fertigPdf)) if (ZeigeUeberPdc(v) != DialogResult.OK || !v.IstValidiert) { Log("Abbruch bei Validierung."); return; }
         using var m = new MailProxyDialog(dbR.KundenEmail.Trim(), dbR.KundenEmails, betreff, text, fertigPdf, zielDatei, ErmittleSperre);
-        ZeigeUeberPdc(m); gesendet = m.WurdeGesendet; Log(gesendet ? "E-Mail gesendet." : "Abbruch im Mail-Dialog.");
+        ZeigeUeberPdc(m); Log(m.WurdeGesendet ? "E-Mail gesendet." : "Abbruch im Mail-Dialog.");
       });
     } catch (Exception ex) { Log($"Fehler: {ex}"); AufUiThread(() => { try { using var f = new FehlerDialog("Unerwarteter Fehler", [new FehlerEintrag("Exception", $"{ex.Message}{Environment.NewLine}{Environment.NewLine}Aufrufkette:{Environment.NewLine}{ex}")]); if (_vorschauHwnd != IntPtr.Zero && IsWindow(_vorschauHwnd)) ZeigeUeberPdc(f); else f.ShowDialog(); } catch { } }); }
     finally {
@@ -831,7 +828,7 @@ internal static class Program {
       if (!string.IsNullOrEmpty(rgNrLock)) _aktivRgNr.TryRemove(rgNrLock, out _);
       if (!string.IsNullOrEmpty(kopie)) try { File.Delete(kopie); } catch { }
       if (!string.IsNullOrEmpty(fertigPdf)) try { File.Delete(fertigPdf); } catch { }
-      if (gesendet) { _letzteZeit.TryRemove(pfad, out _); try { File.Delete(pfad); } catch { } } else _letzteZeit[pfad] = mtime;
+      try { File.Delete(pfad); } catch { }
       _aktiv.TryRemove(pfad, out _);
     }
   }
