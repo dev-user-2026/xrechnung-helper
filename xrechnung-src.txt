@@ -739,33 +739,24 @@ public static partial class PdfRechnungsService {
 using System.Collections.Concurrent; using System.Diagnostics; using System.Drawing; using System.Runtime.InteropServices; using System.Text; using System.Text.Json; using System.Text.RegularExpressions; using System.Windows.Forms;
 namespace xrechnung;
 internal static class Program {
-  sealed class HwndOwner(IntPtr h) : IWin32Window { public IntPtr Handle => h; }
   static readonly ConcurrentDictionary<string, byte> _aktiv = new(StringComparer.OrdinalIgnoreCase), _aktivRgNr = new(StringComparer.OrdinalIgnoreCase);
   static readonly Regex _rgRe = new(@"\d{2}-\d{5}", RegexOptions.Compiled);
   static readonly string _logPfad = ErmittleLogPfad();
-  static SynchronizationContext? _uiCtx; static string _connStr = "DSN=remote_ads;", _pdfAusgabeOrdner = @"C:\scan"; static IntPtr _vorschauHwnd; static volatile bool _outlookErlaubt;
+  static SynchronizationContext? _uiCtx; static string _connStr = "DSN=remote_ads;", _pdfAusgabeOrdner = @"C:\scan"; static IntPtr _vorschauHwnd;
   delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam); static LowLevelMouseProc? _mouseHookProc;
-  delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime); static WinEventDelegate? _winEventProc;
-  delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-  [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc f, IntPtr l);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
-  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
-  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
-  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c);
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr64(IntPtr h, int i, IntPtr v);
   [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetWindowLong32(IntPtr h, int i, int v);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int m);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
   [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point pt);
   [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetWindowsHookEx(int id, LowLevelMouseProc fn, IntPtr m, uint t);
   [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int c, IntPtr w, IntPtr l);
-  [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmodWinEventProc, WinEventDelegate lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string? m);
   [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
   [StructLayout(LayoutKind.Sequential)] struct MSLLHOOKSTRUCT { public Point pt; public uint mouseData, flags, time; public IntPtr dwExtraInfo; }
@@ -783,7 +774,7 @@ internal static class Program {
     if (!isNew) { Log("Bereits aktiv -> Beende."); return; }
     Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
     var syncCtx = new WindowsFormsSynchronizationContext(); SynchronizationContext.SetSynchronizationContext(syncCtx); _uiCtx = syncCtx;
-    _outlookErlaubt = IstOutlookAktiv(); LadeEinstellungen(); MapiProxyManager.StelleMapiProxySicher(); Task.Run(UeberwacheTempOrdner); Task.Run(UeberwachePdcKlicks); Application.Run();
+    LadeEinstellungen(); MapiProxyManager.StelleMapiProxySicher(); Task.Run(UeberwacheTempOrdner); Task.Run(UeberwachePdcKlicks); Application.Run();
   }
   static string ErmittleLogPfad() { var d = new DirectoryInfo(AppContext.BaseDirectory); while (d?.Parent != null) { string h = Path.Combine(d.Parent.FullName, $"{d.Name}-helper"); if (Directory.Exists(h)) return Path.Combine(h, "xrechnung.log"); d = d.Parent; } return Path.Combine(AppContext.BaseDirectory, "xrechnung.log"); }
   public static void Log(string msg) { try { File.AppendAllText(_logPfad, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {msg}{Environment.NewLine}"); } catch { } }
@@ -837,16 +828,10 @@ internal static class Program {
     }
   }
   static void AufUiThread(Action a) { if (_uiCtx == null) { a(); return; } using var d = new ManualResetEventSlim(false); _uiCtx.Post(_ => { try { a(); } finally { d.Set(); } }, null); d.Wait(); }
-  public static void HolePdcKetteNachVorne(Form? dlg = null) {
-    IntPtr vh = _vorschauHwnd;
-    if (vh != IntPtr.Zero && IsWindow(vh)) { IntPtr haupt = GetWindow(vh, 4); if (haupt != IntPtr.Zero && IsWindow(haupt)) { SetWindowPos(haupt, IntPtr.Zero, 0, 0, 0, 0, 0x0043); BringWindowToTop(haupt); } SetWindowPos(vh, IntPtr.Zero, 0, 0, 0, 0, 0x0043); BringWindowToTop(vh); }
-    if (dlg != null && !dlg.IsDisposed && dlg.Visible) { SetWindowPos(dlg.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0043); BringWindowToTop(dlg.Handle); SetForegroundWindow(dlg.Handle); dlg.Activate(); }
-  }
-  static DialogResult ZeigeUeberPdc(Form dlg) { if (_vorschauHwnd == IntPtr.Zero || !IsWindow(_vorschauHwnd) || !IsWindowVisible(_vorschauHwnd)) throw new InvalidOperationException($"Druckvorschau-Handle ungueltig (_vorschauHwnd=0x{_vorschauHwnd.ToInt64():X})."); IntPtr vh = _vorschauHwnd; var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080); int cx = wa.Left + wa.Width / 2, cy = wa.Top + wa.Height / 2; if (GetWindowRect(vh, out RECT r) && (r.Right - r.Left) > 200) { cx = (r.Left + r.Right) / 2; cy = (r.Top + r.Bottom) / 2; } var pos = new Point(Math.Max(20, cx - dlg.Width / 2), Math.Max(20, cy - dlg.Height / 2)); dlg.StartPosition = FormStartPosition.Manual; dlg.ShowInTaskbar = false; dlg.Load += (_, _) => { dlg.Location = pos; SetOwner(dlg.Handle, vh); }; dlg.Shown += (_, _) => { if (!dlg.IsDisposed && dlg.Visible) { dlg.Location = pos; HolePdcKetteNachVorne(dlg); } }; return dlg.ShowDialog(new HwndOwner(vh)); }
-  public static bool IstOutlookAktiv() => Process.GetProcessesByName("OUTLOOK").Length > 0;
-  public static async Task StarteOutlookImHintergrundAsync(Form dlg) { _outlookErlaubt = true; if (!IstOutlookAktiv()) Process.Start(new ProcessStartInfo("outlook.exe") { UseShellExecute = true }); for (int i = 0; i < 40; i++) { await Task.Delay(250); bool da = false; EnumWindows((h, _) => { if (!IsWindowVisible(h)) return true; var c = new StringBuilder(64); GetClassName(h, c, c.Capacity); if (c.ToString().Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase)) { da = true; return false; } return true; }, IntPtr.Zero); if (da) break; } await Task.Delay(400); if (!dlg.IsDisposed) HolePdcKetteNachVorne(dlg); }
+  public static void HolePdcKetteNachVorne(Form? dlg = null) { if (dlg != null && !dlg.IsDisposed && dlg.Visible) { SetWindowPos(dlg.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0043); BringWindowToTop(dlg.Handle); SetForegroundWindow(dlg.Handle); dlg.Activate(); } }
+  static DialogResult ZeigeUeberPdc(Form dlg) { if (_vorschauHwnd == IntPtr.Zero || !IsWindow(_vorschauHwnd) || !IsWindowVisible(_vorschauHwnd)) throw new InvalidOperationException($"Druckvorschau-Handle ungueltig (_vorschauHwnd=0x{_vorschauHwnd.ToInt64():X})."); IntPtr vh = _vorschauHwnd; var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080); int cx = wa.Left + wa.Width / 2, cy = wa.Top + wa.Height / 2; if (GetWindowRect(vh, out RECT r) && (r.Right - r.Left) > 200) { cx = (r.Left + r.Right) / 2; cy = (r.Top + r.Bottom) / 2; } var pos = new Point(Math.Max(20, cx - dlg.Width / 2), Math.Max(20, cy - dlg.Height / 2)); dlg.StartPosition = FormStartPosition.Manual; dlg.ShowInTaskbar = false; dlg.Load += (_, _) => { dlg.Location = pos; SetOwner(dlg.Handle, vh); }; dlg.Shown += (_, _) => { if (!dlg.IsDisposed && dlg.Visible) { dlg.Location = pos; HolePdcKetteNachVorne(dlg); } }; return dlg.ShowDialog(); }
   static IntPtr FindeTopFensterMitSystemButtons(IntPtr s) { IntPtr c = s; for (int i = 0; i < 20 && c != IntPtr.Zero; i++) { int st = GetWindowLong(c, -16); if ((st & 0x00C00000) == 0x00C00000 && (st & 0x00080000) != 0 && (st & 0x00030000) != 0) return c; c = GetAncestor(c, 1); } return GetAncestor(s, 2); }
-  static void UeberwachePdcKlicks() { _mouseHookProc = (n, w, l) => { if (n >= 0 && w == (IntPtr)0x0202) { var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(l); IntPtr h = WindowFromPoint(info.pt); if (h != IntPtr.Zero) { GetWindowThreadProcessId(h, out uint pid); try { using var p = Process.GetProcessById((int)pid); if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase)) { IntPtr top = FindeTopFensterMitSystemButtons(h); if (top != IntPtr.Zero) _vorschauHwnd = top; _outlookErlaubt = IstOutlookAktiv(); Task.Run(() => MapiProxyManager.StelleMapiProxySicher(false)); } } catch { } } } return CallNextHookEx(IntPtr.Zero, n, w, l); }; _winEventProc = (_, ev, h, idObj, _, _, _) => { if (idObj != 0 || h == IntPtr.Zero || _outlookErlaubt) return; GetWindowThreadProcessId(h, out uint pid); try { using var p = Process.GetProcessById((int)pid); if (p.ProcessName.Equals("OUTLOOK", StringComparison.OrdinalIgnoreCase)) { ShowWindow(h, 0); PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); } } catch { } }; SetWindowsHookEx(14, _mouseHookProc, GetModuleHandle(null), 0); SetWinEventHook(0x0003, 0x8002, IntPtr.Zero, _winEventProc, 0, 0, 0); Application.Run(); }
+  static void UeberwachePdcKlicks() { _mouseHookProc = (n, w, l) => { if (n >= 0 && w == (IntPtr)0x0202) { var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(l); IntPtr h = WindowFromPoint(info.pt); if (h != IntPtr.Zero) { GetWindowThreadProcessId(h, out uint pid); try { using var p = Process.GetProcessById((int)pid); if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase)) { IntPtr top = FindeTopFensterMitSystemButtons(h); if (top != IntPtr.Zero) _vorschauHwnd = top; Task.Run(() => MapiProxyManager.StelleMapiProxySicher(false)); } } catch { } } } return CallNextHookEx(IntPtr.Zero, n, w, l); }; SetWindowsHookEx(14, _mouseHookProc, GetModuleHandle(null), 0); Application.Run(); }
   public static void SendeMailUeberOutlook(string an, string betreff, string body, string anhangPfad) { Type? t = Type.GetTypeFromProgID("Outlook.Application"); if (t == null) throw new InvalidOperationException("Microsoft Outlook ist nicht installiert."); dynamic app = Activator.CreateInstance(t)!; dynamic mail = app.CreateItem(0); mail.To = an; mail.Subject = betreff; mail.Body = body; if (!string.IsNullOrWhiteSpace(anhangPfad) && File.Exists(anhangPfad)) mail.Attachments.Add(anhangPfad); mail.Send(); }
   static string ErmittleSperre(string pfad) { if (!File.Exists(pfad)) return ""; try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return ""; } catch { } var tr = new List<string>(); string sys = SystemHandlePruefer.FindeProzesseMitOffenerDatei(pfad); if (!string.IsNullOrWhiteSpace(sys)) tr.Add(sys); string rm = ErmittleProzessViaRestartManager(pfad); if (!string.IsNullOrWhiteSpace(rm)) tr.Add(rm); return tr.Count > 0 ? string.Join(", ", tr.SelectMany(x => x.Split(", ", StringSplitOptions.RemoveEmptyEntries)).Distinct(StringComparer.OrdinalIgnoreCase)) : "anderes Programm"; }
   static string ErmittleProzessViaRestartManager(string pfad) { if (RmStartSession(out uint s, 0, Guid.NewGuid().ToString("N")) != 0) return ""; try { if (RmRegisterResources(s, 1, [pfad], 0, IntPtr.Zero, 0, null) != 0) return ""; uint nd = 0, cnt = 0, rs = 0; if (RmGetList(s, out nd, ref cnt, null, ref rs) == 234 && nd > 0) { var inf = new RM_PROCESS_INFO[nd]; cnt = nd; if (RmGetList(s, out nd, ref cnt, inf, ref rs) == 0 && cnt > 0) return string.Join(", ", inf.Take((int)cnt).Select(i => i.strAppName?.Trim()).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase)); } } catch { } finally { RmEndSession(s); } return ""; }
@@ -1008,7 +993,6 @@ public class UeberschreibenDialog : Form
         var lblInfo = new Label { Left = 14, Top = 44, Width = 440, Height = 72, Font = new Font("Segoe UI", 9.5f), Text = $"Die PDF-Datei existiert bereits:\n{zielPfad}\n\nSoll die bestehende PDF überschrieben werden?" };
         var lblWarn = new Label { Left = 14, Top = 118, Width = 440, Height = 20, Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), ForeColor = Color.FromArgb(198, 40, 40), Visible = false };
         var footer = new Panel { Dock = DockStyle.Bottom, Height = 44, BackColor = Color.FromArgb(245, 247, 250) };
-        var btnOutlook = new Button { Text = "Outlook starten", Width = 122, Height = 28, Left = 14, Top = 8, Visible = !Program.IstOutlookAktiv() };
         var btnJa = new Button { Text = "Ja", Width = 88, Height = 28, Left = 266, Top = 8 };
         var btnNein = new Button { Text = "Abbruch", Width = 88, Height = 28, Left = 364, Top = 8, DialogResult = DialogResult.Cancel };
         void PruefeSperre()
@@ -1022,20 +1006,15 @@ public class UeberschreibenDialog : Form
         }
         PruefeSperre();
         var tmr = new System.Windows.Forms.Timer { Interval = 1000 };
-        tmr.Tick += (_, _) => { if (!IsDisposed) { btnOutlook.Visible = !Program.IstOutlookAktiv(); PruefeSperre(); } };
+        tmr.Tick += (_, _) => { if (!IsDisposed) PruefeSperre(); };
         tmr.Start(); FormClosed += (_, _) => tmr.Dispose();
-        btnOutlook.Click += async (_, _) => { btnOutlook.Enabled = false; await Program.StarteOutlookImHintergrundAsync(this); if (!IsDisposed) { btnOutlook.Enabled = true; btnOutlook.Visible = !Program.IstOutlookAktiv(); } };
-        btnJa.Click += (_, _) =>
-        {
-            PruefeSperre();
-            if (!btnJa.Enabled) return;
-            SollUeberschreiben = true; DialogResult = DialogResult.OK; Close();
-        };
-        footer.Controls.AddRange([btnOutlook, btnJa, btnNein]);
+        btnJa.Click += (_, _) => { PruefeSperre(); if (!btnJa.Enabled) return; SollUeberschreiben = true; DialogResult = DialogResult.OK; Close(); };
+        footer.Controls.AddRange([btnJa, btnNein]);
         rahmen.Controls.AddRange([lblInfo, lblWarn, footer, header]);
         Controls.Add(rahmen); AcceptButton = btnJa; CancelButton = btnNein;
     }
-}public class ValidierungsDialog : Form
+}
+public class ValidierungsDialog : Form
 {
     public bool IstValidiert { get; private set; }
     private float _winkel;
@@ -1116,14 +1095,8 @@ public class MailProxyDialog : Form
                 e.Graphics.DrawString(_cmbAn.Items[e.Index]?.ToString() ?? "", e.Font ?? _cmbAn.Font, fg, new RectangleF(e.Bounds.X + 4, e.Bounds.Y + 1, e.Bounds.Width - 6, e.Bounds.Height));
         };
         var pnlArrow = new Panel { Left = 442, Top = 0, Width = 20, Height = 23, BackColor = Color.FromArgb(215, 221, 230), Enabled = false };
-        pnlArrow.Paint += (_, e) =>
-        {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var p = new Pen(Color.FromArgb(60, 68, 80), 1.6f);
-            e.Graphics.DrawLines(p, [new Point(6, 9), new Point(10, 14), new Point(14, 9)]);
-        };
-        pnlAn.Controls.AddRange([pnlArrow, _cmbAn]);
-        pnlArrow.BringToFront();
+        pnlArrow.Paint += (_, e) => { e.Graphics.SmoothingMode = SmoothingMode.AntiAlias; using var p = new Pen(Color.FromArgb(60, 68, 80), 1.6f); e.Graphics.DrawLines(p, [new Point(6, 9), new Point(10, 14), new Point(14, 9)]); };
+        pnlAn.Controls.AddRange([pnlArrow, _cmbAn]); pnlArrow.BringToFront();
         var liste = new List<string>();
         if (!string.IsNullOrWhiteSpace(empfaenger) && empfaenger.Contains('@')) liste.Add(empfaenger.Trim());
         foreach (string e in kundenEmails) if (!string.IsNullOrWhiteSpace(e) && !liste.Any(x => x.Equals(e.Trim(), StringComparison.OrdinalIgnoreCase))) liste.Add(e.Trim());
@@ -1135,8 +1108,7 @@ public class MailProxyDialog : Form
         long kb = File.Exists(anhangPfad) ? Math.Max(1, (new FileInfo(anhangPfad).Length + 1023) / 1024) : 0;
         var txtAnhang = new TextBox { Left = 188, Top = 75, Width = 464, ReadOnly = true, BackColor = Color.FromArgb(245, 247, 250), Text = $"{Path.GetFileName(anhangPfad)} ({kb} KB)" };
         _txtBody = new TextBox { Left = 16, Top = 112, Width = 636, Height = 236, Multiline = true, ReadOnly = true, BackColor = Color.FromArgb(245, 247, 250), ScrollBars = ScrollBars.Vertical, Font = new Font("Segoe UI", 10f), Text = body.Replace("\n", Environment.NewLine) };
-        var btnOutlook = new Button { Text = "Outlook starten", Left = 16, Top = 360, Width = 128, Height = 32, Visible = !Program.IstOutlookAktiv() };
-        _lblWarn = new Label { Left = 16, Top = 360, Width = 524, Height = 32, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(198, 40, 40), Font = new Font("Segoe UI", 9f, FontStyle.Bold), Visible = false };
+        _lblWarn = new Label { Left = 16, Top = 360, Width = 526, Height = 32, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(198, 40, 40), Font = new Font("Segoe UI", 9f, FontStyle.Bold), Visible = false };
         var btnAbbruch = new Button { Text = "Abbrechen", Left = 552, Top = 360, Width = 100, Height = 32, DialogResult = DialogResult.Cancel };
         void PruefeSperre()
         {
@@ -1145,20 +1117,13 @@ public class MailProxyDialog : Form
             bool frei = string.IsNullOrEmpty(sperre) && _cmbAn.SelectedItem != null;
             btnSenden.Enabled = frei;
             btnSenden.BackColor = frei ? Color.FromArgb(43, 87, 154) : Color.FromArgb(180, 188, 198);
-            if (!string.IsNullOrEmpty(sperre))
-            {
-                _lblWarn.Left = btnOutlook.Visible ? 154 : 16;
-                _lblWarn.Width = btnOutlook.Visible ? 388 : 526;
-                _lblWarn.Text = $"Datei gesperrt durch '{sperre}' – bitte schließen zum Senden.";
-                _lblWarn.Visible = true;
-            }
-            else _lblWarn.Visible = false;
+            _lblWarn.Text = !string.IsNullOrEmpty(sperre) ? $"Datei gesperrt durch '{sperre}' – bitte schließen zum Senden." : "";
+            _lblWarn.Visible = !string.IsNullOrEmpty(sperre);
         }
         PruefeSperre();
         var tmr = new System.Windows.Forms.Timer { Interval = 1000 };
-        tmr.Tick += (_, _) => { if (!IsDisposed) { btnOutlook.Visible = !Program.IstOutlookAktiv(); PruefeSperre(); } };
+        tmr.Tick += (_, _) => { if (!IsDisposed) PruefeSperre(); };
         tmr.Start(); FormClosed += (_, _) => { tmr.Dispose(); sendenIcon.Dispose(); };
-        btnOutlook.Click += async (_, _) => { btnOutlook.Enabled = false; await Program.StarteOutlookImHintergrundAsync(this); if (!IsDisposed) { btnOutlook.Enabled = true; btnOutlook.Visible = !Program.IstOutlookAktiv(); PruefeSperre(); } };
         btnSenden.Click += (_, _) =>
         {
             PruefeSperre();
@@ -1171,15 +1136,9 @@ public class MailProxyDialog : Form
                 Program.SendeMailUeberOutlook(anMail.Trim(), _txtBetreff.Text.Trim(), _txtBody.Text, zielPfad);
                 WurdeGesendet = true; DialogResult = DialogResult.OK; Close();
             }
-            catch (Exception ex)
-            {
-                _lblWarn.Left = btnOutlook.Visible ? 154 : 16;
-                _lblWarn.Width = btnOutlook.Visible ? 388 : 526;
-                _lblWarn.Text = $"Fehler: {ex.Message}";
-                _lblWarn.Visible = true;
-            }
+            catch (Exception ex) { _lblWarn.Text = $"Fehler: {ex.Message}"; _lblWarn.Visible = true; }
         };
-        Controls.AddRange([btnSenden, lblAn, pnlAn, lblBetreff, _txtBetreff, lblAnhang, txtAnhang, _txtBody, btnOutlook, _lblWarn, btnAbbruch]);
+        Controls.AddRange([btnSenden, lblAn, pnlAn, lblBetreff, _txtBetreff, lblAnhang, txtAnhang, _txtBody, _lblWarn, btnAbbruch]);
         CancelButton = btnAbbruch;
     }
 }
