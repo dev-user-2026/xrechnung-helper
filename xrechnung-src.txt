@@ -2,7 +2,6 @@
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using Microsoft.Win32;
 
 public static class MapiCore
 {
@@ -22,8 +21,8 @@ public static class MapiCore
     [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate uint DDetails(IntPtr s, IntPtr u, IntPtr recip, uint f, uint r);
 
     static IntPtr _real;
-    static bool SollBlockieren() { string n = Process.GetCurrentProcess().ProcessName; return !n.Equals("OUTLOOK", StringComparison.OrdinalIgnoreCase) && !n.Equals("xrechnung", StringComparison.OrdinalIgnoreCase); }
-    static IntPtr Real() { if (_real != IntPtr.Zero) return _real; string p = (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Clients\Mail\XRechnungMapi", "RealOutlookMapi", null) as string) ?? @"C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL"; return _real = LoadLibrary(p); }
+    static bool SollBlockieren() { return Process.GetCurrentProcess().ProcessName.IndexOf("PDC", StringComparison.OrdinalIgnoreCase) >= 0; }
+    static IntPtr Real() { return _real != IntPtr.Zero ? _real : (_real = LoadLibrary(@"C:\Windows\SysWOW64\mapi32.dll")); }
     static T Fn<T>(string name) where T : class { return Marshal.GetDelegateForFunctionPointer(GetProcAddress(Real(), name), typeof(T)) as T; }
 
     public static uint SendMail(IntPtr s, IntPtr u, IntPtr m, uint f, uint r) { return SollBlockieren() ? 0u : Fn<DSendMail>("MAPISendMail")(s, u, m, f, r); }
@@ -41,6 +40,7 @@ public static class MapiCore
     public static uint Details(IntPtr s, IntPtr u, IntPtr recip, uint f, uint r) { return SollBlockieren() ? 0u : Fn<DDetails>("MAPIDetails")(s, u, recip, f, r); }
 }
 === FILE: src\MapiProxyManager.cs ===
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace xrechnung;
@@ -48,72 +48,45 @@ namespace xrechnung;
 internal static class MapiProxyManager
 {
     private const string ClientKeyName = "XRechnungMapi";
-    private static bool _kopiert;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateHardLink(string lpFileName, string lpExistingFileName, IntPtr lpSecurityAttributes);
 
     public static void StelleMapiProxySicher(bool loggen = true)
     {
         try
         {
+            foreach (RegistryKey root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+            {
+                foreach (string baseKey in new[] { @"Software\Clients\Mail", @"Software\WOW6432Node\Clients\Mail" })
+                {
+                    try
+                    {
+                        using var k = root.OpenSubKey(baseKey, true);
+                        if (k != null && string.Equals(k.GetValue("") as string, ClientKeyName, StringComparison.OrdinalIgnoreCase))
+                            k.SetValue("", "Microsoft Outlook");
+                        k?.DeleteSubKeyTree(ClientKeyName, false);
+                    }
+                    catch { }
+                }
+            }
+
             string srcDir = AppContext.BaseDirectory;
-            string zielDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "XRechnung", "mapi");
-            Directory.CreateDirectory(zielDir);
-
-            if (!_kopiert)
+            string pdcDir = @"C:\PDC";
+            if (Directory.Exists(pdcDir))
             {
-                foreach (string dll in new[] { "xrechnung_mapi32.dll", "xrechnung_mapi_core32.dll" })
-                {
-                    string src = Path.Combine(srcDir, dll);
-                    if (!File.Exists(src)) src = Path.Combine(Path.GetFullPath(Path.Combine(srcDir, "..")), dll);
-                    string dst = Path.Combine(zielDir, dll);
-                    if (File.Exists(src)) { try { File.Copy(src, dst, true); } catch { } }
-                }
-                _kopiert = true;
+                StelleHardLinkSicher(Path.Combine(pdcDir, "mapi32.dll"), Path.Combine(srcDir, "xrechnung_mapi32.dll"));
+                StelleHardLinkSicher(Path.Combine(pdcDir, "xrechnung_mapi_core32.dll"), Path.Combine(srcDir, "xrechnung_mapi_core32.dll"));
             }
-
-            foreach (string baseKey in new[] { @"SOFTWARE\Clients\Mail", @"SOFTWARE\WOW6432Node\Clients\Mail" })
-            {
-                try
-                {
-                    using var lm = Registry.LocalMachine.OpenSubKey(baseKey, true);
-                    if (lm != null && string.Equals(lm.GetValue("") as string, ClientKeyName, StringComparison.OrdinalIgnoreCase))
-                        lm.SetValue("", "Microsoft Outlook");
-                    lm?.DeleteSubKeyTree(ClientKeyName, false);
-                }
-                catch { }
-            }
-
-            string dllPfad = Path.Combine(zielDir, "xrechnung_mapi32.dll");
-            if (!File.Exists(dllPfad)) return;
-
-            string realOutlook = ErmittleEchteOutlookMapiDll();
-            foreach (string baseKey in new[] { @"Software\Clients\Mail", @"Software\WOW6432Node\Clients\Mail" })
-            {
-                using var mailRoot = Registry.CurrentUser.CreateSubKey(baseKey, true);
-                mailRoot?.SetValue("", ClientKeyName);
-                using var clientKey = Registry.CurrentUser.CreateSubKey($@"{baseKey}\{ClientKeyName}", true);
-                if (clientKey != null)
-                {
-                    clientKey.SetValue("", "XRechnung MAPI Proxy");
-                    clientKey.SetValue("DLLPath", dllPfad);
-                    clientKey.SetValue("DLLPathEx", dllPfad);
-                    if (!string.IsNullOrWhiteSpace(realOutlook)) clientKey.SetValue("RealOutlookMapi", realOutlook);
-                }
-            }
-            if (loggen) Program.Log($"MAPI-Proxy aktiv: '{dllPfad}' (Outlook='{realOutlook}').");
+            if (loggen) Program.Log("Lokale PdC-MAPI-Hardlinks aktiv (C:\\PDC\\mapi32.dll); Registry auf Standard.");
         }
-        catch (Exception ex) { if (loggen) Program.Log($"MAPI-Proxy Registrierung Fehler: {ex.Message}"); }
+        catch (Exception ex) { if (loggen) Program.Log($"MAPI-Proxy Setup Fehler: {ex.Message}"); }
     }
 
-    private static string ErmittleEchteOutlookMapiDll()
+    private static void StelleHardLinkSicher(string linkPfad, string zielPfad)
     {
-        foreach (string regPfad in new[] { @"SOFTWARE\WOW6432Node\Clients\Mail\Microsoft Outlook", @"SOFTWARE\Clients\Mail\Microsoft Outlook" })
-        {
-            using var k = Registry.LocalMachine.OpenSubKey(regPfad, false);
-            string? val = (k?.GetValue("DLLPathEx") as string) ?? (k?.GetValue("DLLPath") as string);
-            if (!string.IsNullOrWhiteSpace(val) && File.Exists(val)) return val;
-        }
-        string fallback = @"C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL";
-        return File.Exists(fallback) ? fallback : "";
+        if (!File.Exists(zielPfad)) return;
+        if (!File.Exists(linkPfad)) CreateHardLink(linkPfad, zielPfad, IntPtr.Zero);
     }
 }
 === FILE: src\Models.cs ===
