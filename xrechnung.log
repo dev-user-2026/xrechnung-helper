@@ -658,3 +658,15 @@ File name: 'C:\Users\Developer\AppData\Local\Temp\Rechnung 26-00150.pdf'
 [2026-12-09 11:44:07] Temp-Watcher aktiv (##-#####.pdf): C:\Users\Developer\AppData\Local\Temp\
 [2026-12-09 11:44:17] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
 [2026-12-09 11:44:23] Abbruch bei Ueberschreiben.
+[2026-12-09 11:49:47] === xrechnung v0.2.0.0 gestartet ===
+[2026-12-09 11:49:47] Lokale PdC-MAPI-Hardlinks aktiv (C:\PDC\mapi32.dll + olmapi32.dll); Registry auf Standard.
+[2026-12-09 11:49:47] Temp-Watcher aktiv (##-#####.pdf): C:\Users\Developer\AppData\Local\Temp\
+[2026-12-09 11:50:19] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
+[2026-12-09 11:50:22] Abbruch bei Ueberschreiben.
+[2026-12-09 11:50:25] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
+[2026-12-09 11:50:28] Abbruch bei Ueberschreiben.
+[2026-12-09 11:52:58] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
+[2026-12-09 11:53:01] Abbruch bei Ueberschreiben.
+[2026-12-09 11:53:29] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
+[2026-12-09 11:53:33] Abbruch bei Ueberschreiben.
+[2026-12-09 11:54:04] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.

@@ -1,0 +1,1368 @@
+﻿
+PBitmapInfoHeader
+tagBITMAPINFOHEADER(
+PBitmapInfo0
+tagBITMAPINFO,
+_OUTLINETEXTMETRICA
+MailViaMapi
+MailViaMailto
+GetMailViaMapi
+SetMailViaMapi
+GetMailViaMailto
+SetMailViaMailto
+MAPISendMail
+mapi32.dll
+mailto\shell\open\command
+OUTLOOK
+mailto:
+TMapiReceiver
+TMapiAttach
+TBitmapImage'
+TBitmapImage
+tfFlyOutLabelNormal
+tfFlyOutLabelSlected
+tfFlyOutLabelEmphasized
+tfFlyOutLabelDisabled
+tfFlyOutLinkNormal
+tfFlyOutLinkHover
+tfFlyOutLinkArea
+tfFlyOutLinkHeaderNormal
+tfFlyOutLinkHeaderHover
+/Outlines 2 0 R
+/Type /Outlines
+TMAXBITMAPINFO(
+BitmapInfo
+MapImages
+GdipWindingModeOutline
+GdipIsOutlineVisiblePathPoint
+GdipIsOutlineVisiblePathPointI
+PutBitMapInImageStream
+dwmapi.dll
+TdxXMLServiceCharMapItem
+cxlsOutLine
+LayoutLookAndFeel
+(TdxLayoutLabeledItemCustomCaptionOptions
+(TdxLayoutLabeledItemCustomCaptionOptionsD
+TdxCustomLayoutLabeledItem
+TdxCustomLayoutLabeledItemL
+"TdxLayoutLabeledItemCaptionOptions
+"TdxLayoutLabeledItemCaptionOptionsT
+TdxLayoutLabeledItem
+LayoutLookAndFeelException
+TdxLayoutLabeledItemPainter
+TdxLayoutLabeledItemPainter4
+#TdxLayoutLabeledItemCaptionViewInfo
+TdxLayoutLabeledItemViewInfo
+IdxLayoutLookAndFeelUser
+dxLayoutLookAndFeels
+TdxCustomLayoutLookAndFeelPart
+"TdxLayoutLookAndFeelCaptionOptions
+"TdxLayoutLookAndFeelCaptionOptionst{
+TdxLayoutLookAndFeelPadding
+TdxLayoutLookAndFeelPadding$~
+!TdxCustomLayoutLookAndFeelOptions
+ TdxLayoutLookAndFeelGroupOptions
+TdxLayoutLookAndFeelItemOptions
+TdxLayoutLookAndFeelOffsets
+TdxCustomLayoutLookAndFeel
+TdxLayoutLookAndFeelList
+TdxLayoutLookAndFeelDefs
+TdxLayoutLookAndFeelDefs$
+3TcxGridViewLayoutCustomizationFormLayoutLookAndFeel
+dxLayoutLookAndFeelList1,
+)TcxLayoutLayoutViewLookAndFeelItemOptions0
+)TcxLayoutLayoutViewLookAndFeelItemOptions
+TcxGridCustomLayoutLookAndFeel
+3TcxGridLayoutViewCustomizationFormLayoutLookAndFeel
+TcxGridLayoutLookAndFeel
+'TcxGridInplaceEditFormLayoutLookAndFeel
+ResetTimedOutLicenses
+MAPISIMPLE
+EMAILOUTLOOK
+EMAILMAPI
+EMAILMAPISIMPLE
+InkGoedLayoutLijst
+ProductReportsLayoutLijst
+ReturnStockLayoutLijst
+Outlook
+MAPI_EXTENDED
+MAPI_SIMPLE
+AboutLmP
+FLayoutLock
+PreviewToOutlook
+TppOutlineNodeType
+ntNoOutline
+EOutlineError\
+EOutlineError<
+PMapiFileDesc
+MapiFileDesc
+PMapiRecipDesc
+MapiRecipDesc
+MapiMessage0
+MAPI32.DLL
+MAPILogon
+MAPILogoff
+MAPIFreeBuffer
+MAPIResolveName
+:TppSMTPMapi.:1
+ppSMTPMapi
+:TppSMTPMapi.:2
+FMapiMessage
+TppSMTPMapi&
+TppSMTPMapi(
+TppMapiRecipient
+TppMapiRecipientArray
+ppSMTPMapi,
+TppMapiAttachment
+TppMapiAttachmentArray
+TppMapiMessageAdapter<
+TppMapiMessageAdapter
+Outlook Express
+TRwMAPIObjectType
+uRwMAPIInterfaces
+TRwMAPIContainerType
+TRwMAPIAttachmentType
+TRwMAPIBodyFormat
+TRwMAPIRecipientType
+TRwMAPIAccessLevel
+TRwMAPIRestrictionType
+TRwMAPIOperator
+TRwMAPIBitmaskOperator
+TRwMAPIStringMatchType
+TRwMAPIRestrictionSubObjectType
+TRwMAPIExternalOOFState
+TRwMAPIByteArray
+TRwMAPIEntryID
+TRwMAPIString
+TRwMAPIPropertyName
+TRwMAPIPropTag
+TRwMAPIPropDefID
+TRwMAPIFlushFlags
+TRwMAPIFolderTypes
+TRwMAPIRecurrenceDays
+TRwMAPIRecurrencyChanges
+TRwMAPIICSSyncFlags
+TRwMAPIApptOccurrence
+TRwMAPIPropDef
+TRwMAPIABDestField
+TRwMAPIError
+IRwMAPIStream
+IRwMAPIListt)@
+IRwMAPIEntryIDList
+IRwMAPIPropList
+IRwMAPIValueList
+IRwMAPIPropValueList8
+IRwMAPIABDestFieldList
+IRwMAPIWrappert)@
+IRwMAPITableFieldt)@
+IRwMAPITableFieldst)@
+IRwMAPIRestrictiont)@
+IRwMAPIRestrictionAnd$
+IRwMAPIRestrictionOr$
+IRwMAPIRestrictionNot$
+IRwMAPIRestrictionCompareProps$
+IRwMAPIRestrictionContent$
+IRwMAPIRestrictionProperty$
+IRwMAPIRestrictionBitMask$
+IRwMAPIRestrictionSize$
+IRwMAPIRestrictionExists$
+IRwMAPIRestrictionSub$
+IRwMAPITableBaseT
+IRwMAPITable`
+IRwMAPIStatusTable
+IRwMAPIPropertyt)@
+IRwMAPIPropertiest)@
+IRwMAPIPropT
+IRwMAPIProfSect
+IRwMAPIAdminServicesT
+IRwMAPIProfileAdminT
+IRwMAPIContainer
+IRwMAPIRecipient
+IRwMAPIRecipientTable`
+IRwMAPIDistributionList
+IRwMAPIAddressBookContainer
+IRwMAPIAddressBookDlgt)@
+IRwMAPIAddressBook
+IRwMAPIAttachment
+uRwMAPIInterfaces*
+uRwMAPIInterfaces)
+IRwMAPIAttachmentTable`
+IRwMAPIMessage
+uRwMAPIInterfaces3
+IRwMAPIMailMessage
+uRwMAPIInterfacesA
+IRwMAPIContact
+IRwMAPITask
+uRwMAPIInterfaces=
+IRwMAPIDistList
+IRwMAPIAppointment
+uRwMAPIInterfaces8
+IRwMAPIStickyNote
+IRwMAPIMeeting
+IRwMAPITaskRequest
+IRwMAPISynchronizert)@
+IRwMAPISynchronizerEvents
+IRwMAPIHierarchieSynchronizerl
+"IRwMAPIHierarchySynchronizerEvents
+IRwMAPIContentSynchronizerl
+ IRwMAPIContentSynchronizerEvents
+IRwMAPIFolder
+IRwMAPIOOFt)@
+IRwMAPIMsgStore
+IRwMAPIExchangeManageStore
+IRwMAPIMessageSitet)@
+IRwMAPIFormManagert)@
+IRwMAPIFolderDialogt)@
+IRwMAPILogonInfot)@
+IRwMAPILogoffInfot)@
+IRwMAPIInfot)@
+IRwMAPISessionInfot)@
+IRwMAPISessiont)@
+IRwMAPISessionDEventst)@
+uRwMAPIdefsH
+TMAPIERROR
+PMAPINAMEIDL
+:TMAPINAMEID.:1
+TMAPINAMEID
+IMAPIAdviseSink
+IMAPIProp
+uRwMAPIdefsHD
+IMAPITable
+ERwMAPIException
+uRwMAPIExceptions
+ERwMAPIAbort
+EMAPI_CALL_FAILEDd
+EMAPI_CALL_FAILED8
+EMAPI_NOT_ENOUGH_MEMORY
+EMAPI_INVALID_PARAMETER
+EMAPI_INTERFACE_NOT_SUPPORTED
+EMAPI_NO_ACCESS
+EMAPI_NO_ACCESS`
+EMAPI_NOT_SUPPORTED
+EMAPI_NO_SUPPORT
+EMAPI_BAD_CHARWIDTH
+EMAPI_STRING_TOO_LONG
+EMAPI_STRING_TOO_LONG`
+EMAPI_UNKNOWN_FLAGS
+EMAPI_UNKNOWN_FLAGS$
+EMAPI_INVALID_ENTRYID
+EMAPI_INVALID_OBJECT
+EMAPI_OBJECT_CHANGED
+EMAPI_OBJECT_CHANGEDp
+EMAPI_OBJECT_DELETED
+EMAPI_OBJECT_DELETED4
+EMAPI_BUSY
+EMAPI_NOT_ENOUGH_DISK
+EMAPI_NOT_ENOUGH_RESOURCES
+EMAPI_NOT_ENOUGH_RESOURCESl
+EMAPI_NOT_FOUND
+EMAPI_NOT_FOUND<
+EMAPI_VERSION 
+EMAPI_VERSION
+EMAPI_LOGON_FAILED
+EMAPI_SESSION_LIMIT
+EMAPI_SESSION_LIMITl
+EMAPI_USER_CANCEL\
+EMAPI_USER_CANCEL0
+EMAPI_UNABLE_TO_ABORT
+EMAPI_NETWORK_ERROR
+EMAPI_DISK_ERROR
+EMAPI_DISK_ERRORt
+EMAPI_TOO_COMPLEX\
+EMAPI_TOO_COMPLEX0
+EMAPI_BAD_COLUMN
+EMAPI_EXTENDED_ERROR
+EMAPI_COMPUTED
+EMAPI_COMPUTEDl
+EMAPI_CORRUPT_DATA
+EMAPI_CORRUPT_DATA$
+EMAPI_UNCONFIGURED
+EMAPI_FAILONEPROVIDER
+EMAPI_UNKNOWN_CPID
+EMAPI_UNKNOWN_CPIDh
+EMAPI_UNKNOWN_LCID
+EMAPI_UNKNOWN_LCID(
+EMAPI_PASSWORD_CHANGE_REQUIRED
+EMAPI_PASSWORD_EXPIRED
+!EMAPI_INVALID_WORKSTATION_ACCOUNT
+EMAPI_INVALID_ACCESS_TIME
+EMAPI_INVALID_ACCESS_TIMEd!
+EMAPI_ACCOUNT_DISABLED
+EMAPI_ACCOUNT_DISABLED0"
+EMAPI_END_OF_SESSION
+EMAPI_UNKNOWN_ENTRYID
+EMAPI_MISSING_REQUIRED_COLUMN
+EMAPI_BAD_VALUE
+EMAPI_BAD_VALUET%
+EMAPI_INVALID_TYPE
+EMAPI_TYPE_NO_SUPPORT
+EMAPI_UNEXPECTED_TYPE
+EMAPI_TOO_BIG
+EMAPI_TOO_BIGX(
+EMAPI_DECLINE_COPY
+EMAPI_UNEXPECTED_ID
+EMAPI_UNABLE_TO_COMPLETE
+EMAPI_TIMEOUT
+EMAPI_TIMEOUT\+
+EMAPI_TABLE_EMPTY<,
+EMAPI_TABLE_EMPTY
+EMAPI_TABLE_TOO_BIG
+EMAPI_INVALID_BOOKMARK
+EMAPI_W_POSITION_CHANGED
+EMAPI_W_POSITION_CHANGEDX.
+EMAPI_W_APPROX_COUNT
+EMAPI_W_APPROX_COUNT$/
+EMAPI_WAIT
+EMAPI_CANCEL
+EMAPI_NOT_ME
+EMAPI_NOT_MEL1
+EMAPI_CORRUPT_STORE
+EMAPI_NOT_IN_QUEUE
+EMAPI_NO_SUPPRESS
+EMAPI_COLLISION
+EMAPI_COLLISION@4
+EMAPI_NOT_INITIALIZED,5
+EMAPI_NOT_INITIALIZED
+EMAPI_NON_STANDARD
+EMAPI_NO_RECIPIENTS
+EMAPI_SUBMITTED
+EMAPI_SUBMITTEDD7
+EMAPI_HAS_FOLDERS,8
+EMAPI_HAS_FOLDERS
+EMAPI_HAS_MESSAGES
+EMAPI_FOLDER_CYCLE
+EMAPI_FOLDER_CYCLE|9
+EMAPI_W_NO_SERVICE
+EMAPI_W_NO_SERVICE<:
+EMAPI_W_ERRORS_RETURNED
+EMAPI_W_CANCEL_MESSAGE
+EMAPI_W_PARTIAL_COMPLETION
+EMAPI_AMBIGUOUS_RECIP
+EMAPI_AMBIGUOUS_RECIP`=
+MAPI_W_NO_SERVICE
+MAPI_W_ERRORS_RETURNED
+MAPI_W_POSITION_CHANGED
+MAPI_W_APPROX_COUNT
+MAPI_W_CANCEL_MESSAGE
+MAPI_W_PARTIAL_COMPLETION
+Either the MAPI_UNICODE flag was set and the implementation does not support Unicode,
+or MAPI_UNICODE was not set and the implementation only supports Unicode.
+MAPI_E_NOT_ENOUGH_MEMORY
+MAPI_INVALID_OBJECT
+MAPI_E_
+IMAPISession
+uRwMAPIxH
+MAPIInitialize
+The MAPIInitialize call failed!
+Check the "DLLPathEx" key in "[HKLM]\Software\Clients\Mail\Microsoft Outlook"!
+The MAPIInitialize can fail if this key is missing or when it creates a reference to a non-existing dll.
+The loaded MAPI library does not support "MAPIInitialize"!
+MAPIUninitialize
+The loaded MAPI library does not support "MAPIUninitialize"!
+MAPILogonEx
+The loaded MAPI library does not support "MAPILogonEx"!
+The loaded MAPI library does not support "FreePadrlist"!
+The loaded MAPI library does not support "WrapCompressedRTFStream"!
+The loaded MAPI library does not support "RTFSync"!
+MAPIAdminProfiles
+The loaded MAPI library does not support "MAPIAdminProfiles"!
+uRwMAPIProps
+PRwMAPIPropDefP
+PRwMAPIPropInfo
+TRwMAPIPropInfo:
+The uRwMAPIProps.GetPropTag does not support named properties!
+C:\PDCComponenten101Berlin\RAPWare\source\ComponentSets\Components\mapi\uRwMapiProps.pas
+PR_MAPIFORM_COMPOSECOMMAND
+PR_MAPIFORM_COMPOSECOMMAND_A
+PR_MAPIFORM_COMPOSECOMMAND_W
+PR_EMS_AB_MAPI_DISPLAY_TYPE
+PR_EMS_AB_MAPI_ID
+PR_OUTLOOK_2003_ENTRYIDS
+X-MS-Exchange-Organization-Outlook-Protection-Rule-Config-Timestamp
+NPR_NAMEOUTLOOKPROTECTIONRULETIMESTAMP
+NPR_NAMEOUTLOOKPROTECTIONRULETIMESTAMP_A
+NPR_NAMEOUTLOOKPROTECTIONRULETIMESTAMP_W
+http://schemas.microsoft.com/outlook/phishingstamp
+NPR_NAMEHTTPMAILTO
+NPR_NAMEHTTPMAILTO_A
+NPR_NAMEHTTPMAILTO_W
+NPR_SENDUSINGOUTLOOK
+IRwMAPIStorageSession
+uRwMAPIIMessageH
+The loaded MAPI library does not support "OpenIMsgSession"!
+The loaded MAPI library does not support "CloseIMsgSession"!
+The loaded MAPI library does not support "OpenIMsgOnIStg"!
+PRwMAPIListItem
+TRwMAPIListItem
+TRwMAPIList:
+TRwMAPIList(2
+uRwMAPILists
+PRwMAPIValueListItem|5
+TRwMAPIValueListItem
+TRwMAPIEntryIDList
+TRwMAPIValueList
+TRwMAPIPropList
+TRwMAPIPropListl=
+TRwMAPIPropValueList=
+TRwMAPIPropValueList
+C:\PDCComponenten101Berlin\RAPWare\source\ComponentSets\Components\mapi\uRwMapiLists.pas
+_TRwMAPIMsgStore
+uRwMAPIOOF
+TRwMAPIOOFU
+TRwMAPIOOF
+AMAPIOBJECT
+uRwMAPIExchangeManageStore
+This exception can occur when connecting to an Exchange 2010 server from a client on which Outlook is installed.
+TRwMAPIAddrListPurpose
+uRwMAPIRecipientTable
+IRwMAPIRecipientTableEx
+TRwMAPIMemoryRecipientTable
+TRwMAPIMemoryRecipientTablep
+TRwMAPIRecipientTableN
+AMAPITable
+TRwMAPIRecipientTable
+uRwMAPIRecurrence
+uRwMAPIMessageEx
+TMAPIStream
+TMAPIStream 
+uRwMAPIMessage
+TRwMAPIAttachment
+TRwMAPIAttachmentTableN
+TRwMAPIAttachmentTable|
+TRwSimpleMAPIAttachmentTableU
+TRwSimpleMAPIAttachmentTable`
+IRwMAPIMessageEx
+TRwMAPIMessageClass
+FOutlookSession
+TRwMAPIMessagee
+TRwMAPIMessageD
+OutlookSession
+TRwIPMNoteSimpleMAPI`
+TRwIPMNoteSimpleMAPI
+MAPIMessageClass
+The messageclasss "%s" is only supported by Easy MAPI Professional and Enterprise!
+The messageclasss "%s" is only supported by Easy MAPI Enterprise!
+The IConverterSession is not supported by your Outlook version!
+The attachment is an OLE 2 type attachment. The returned interface is an IStorage interface. Easy MAPI does not 
+support these type of attachments
+Simple MAPI does not support stream based attachments!
+The session is not a MAPI session!
+RichtText messages are not supported by Simple MAPI
+C:\PDCComponenten101Berlin\RAPWare\source\ComponentSets\Components\mapi\uRwMapiMessage.pas
+MAPIToMIMEStm
+The "SendUsingAccount" is only supported by Outlook 2007 or newer!
+It is also possible that you try to send an attachment with a TRwMAPIAttachmentType which is not supported by the MAPI 
+interface you are using!
+ReplyTo is not supported by Simple MAPI
+It is not possible to clear the read flag using Simple MAPI!
+This functionality is only offered by Easy MAPI Enterprise
+FMAPIAdviseConnection
+TRwMAPIMsgStoree
+TRwMAPIMsgStorepw"
+uRwMAPIMsgStore
+When using Simple MAPI, you can only open the Inbox, Outbox or IPMRoot.
+C:\PDCComponenten101Berlin\RAPWare\source\ComponentSets\Components\mapi\uRwMapiMsgStore.pas
+The specified FolderID cannot be used in combination with Simple MAPI!
+The provided ABContainer must ben an Outlook Addressbook Container!
+TRwMAPIABContainer
+uRwMAPIAddressbookContainer
+TRwMAPIDistList
+TRwMAPIDistList|
+TRwMAPIICSBaseSynchronizerImplU
+TRwMAPIICSBaseSynchronizerImplT&#
+uRwMAPIICS
+'TRwMAPIICSFolderContentSynchronizerImplU
+'TRwMAPIICSFolderContentSynchronizerImpl
+*TRwMAPIICSFolderHierarchieSynchronizerImplU
+*TRwMAPIICSFolderHierarchieSynchronizerImpl(3#
+An error (%s) occurred, however the MAPI susbystem did not specify detailed information about this error.
+An error (%d) occurred, however the MAPI susbystem did not specify detailed information about this error.
+TRwMAPIMessageSite
+TRwMAPIFoldere
+TRwMAPIFolder,g#
+uRwMAPIFolder
+Either the MAPI_UNICODE flag was set and the implementation does not support Unicode, or MAPI_UNICODE was not set and 
+the implementation only supports Unicode.
+The provider implements this method by calling a support object method and the caller has passed the MAPI_DECLINE_OK 
+flag.
+Simple MAPI only supports messages of type IPM.Note!
+Get_OutlookAddressbookFolder
+Set_OutlookAddressbookFolder
+The Set_OutlookAddressbookFolder can only be used for folders of type IPF.Contact!
+Set_OutlookAddressbookFolder::CreateEntry
+Set_OutlookAddressbookFolder::CopyTo
+Set_OutlookAddressbookFolder::DeleteEntries
+IRwMAPIRestrictionEx$
+uRwMAPITable
+FMAPIRestriction
+TRwMAPIRestriction6
+GetMAPIRestriction
+TRwMAPIRestriction
+TRwMAPIRestrictionAnd6
+TRwMAPIRestrictionAnd
+TRwMAPIRestrictionOr6
+TRwMAPIRestrictionOrX
+TRwMAPIRestrictionNot6
+TRwMAPIRestrictionNotD
+TRwMAPIRestrictionCompareProps6
+TRwMAPIRestrictionCompareProps
+TRwMAPIRestrictionContent6
+TRwMAPIRestrictionContent
+:TRwMAPIRestrictionProperty.:1
+:TRwMAPIRestrictionProperty.:2
+uRwMAPITable 
+TRwMAPIRestrictionProperty6
+TRwMAPIRestrictionProperty
+TRwMAPIRestrictionBitMask6
+TRwMAPIRestrictionBitMaskP
+TRwMAPIRestrictionSize6
+TRwMAPIRestrictionSize
+TRwMAPIRestrictionExist6
+TRwMAPIRestrictionExistp
+TRwMAPIRestrictionSub6
+TRwMAPIRestrictionSub
+TRwMAPITableFieldM
+TRwMAPITableFieldh
+TRwMAPITableFields:
+TRwMAPITableFields
+TRwMAPITableBaseU
+TRwMAPITableBase
+TRwMAPITablei
+TRwMAPITable
+TRwMAPIMemoryTableFields>
+TRwMAPIMemoryTableFields
+TRwMAPIMemoryTableData
+TRwMAPIMemoryTableU
+TRwMAPIMemoryTable
+IRwSimpleMAPIRestrictionBitMask4
+TRwSimpleMAPIRestrictionBitMask
+FMAPIMessage
+TRwSimpleMAPIFolderContentTableU
+TRwSimpleMAPIFolderContentTable
+!TRwSimpleMAPIFolderHierachieTable
+In order to use the DisplayFields you must either add the VCL.fRwMAPIFields or FMX.fRwMAPIFields to your uses clause!
+%s.MAPISeekRow failed!
+MAPISeekRow
+This can happen when the contents of the GAL is read from an Exchange Server on which Outlook is installed.
+In this case the problem can be solved by uninstalling Outlook on the Exchange Server.
+It can also happen when using unpatched versions of Outlook 2003 or 2007.
+Cannot open the table. There is no MAPIOBJECT!
+C:\PDCComponenten101Berlin\RAPWare\source\ComponentSets\Components\mapi\uRwMapiTable.pas
+Only the mmfRead bitmask is supported by Simple MAPI!
+Only the PR_MESSAGE_FLAGS property is supported by Simple MAPI!
+The "Previous" method is not supported by Simple MAPI!
+The "Last" method is not supported by Simple MAPI!
+The BatchSize of a Simple MAPI Folder ContentTable is read only!
+The "RowCount" method is not supported by Simple MAPI!
+Simple MAPI only supports the bitmask filter
+IRwMAPIContainerEx
+uRwMAPIContainer
+TRwMAPIContainere
+TRwMAPIContainer4
+This exception can be raised if you are trying to open an Outlook contacts folder that has not been marked as an 
+Addressbook folder!
+This action is not supported by Simple MAPI!
+PRwMAPIABDestFieldListItem
+TRwMAPIABDestFieldListItem
+TRwMAPIABDestFieldList
+uRwMAPIAddressbook
+TRwMAPIAddressBookDlge
+TRwMAPIAddressBookDlg
+TRwMAPIRecipient
+TRwMAPIRecipientX
+TRwMAPIAddressbooke
+GetOutlookAddressBookID
+TRwMAPIAddressbook
+DisplayExtMAPIAddressDialog
+Outlook Addressbook could not be found!
+%s.Details failed, because the default MAPI addressbook does not support this method!
+ExchangeMAPI
+TRwMAPIPropValues
+uRwMAPIBase
+TRwMAPISessionBase&
+AMAPIWrapper
+TRwMAPISessionBase|&%
+ExtendedMAPIh
+TRwMAPIStorageSession6
+TRwMAPIStorageSessionp+%
+TRwMAPIObjectU
+TRwMAPIObject`.%
+FMAPIOBJECT
+TRwMAPIWrapperU
+TRwMAPIWrapperx1%
+MAPIOBJECT
+TRwMAPIValueBuffer
+TRwMAPIValueBuffer85%
+TRwMAPIAnsiStringBuffer
+TRwMAPIWideStringBuffer
+TRwMAPIBinBuffer
+TRwMAPIGUIDBuffer
+TRwMAPIGUIDBuffert8%
+:TRwMAPIAnsiStringArrBuffer.:1
+TRwMAPIAnsiStringArrBuffer
+:TRwMAPIWideStringArrBuffer.:1
+TRwMAPIWideStringArrBuffer
+:TRwMAPISmallIntArrBuffer.:1
+TRwMAPISmallIntArrBuffer
+:TRwMAPILongIntArrBuffer.:1
+TRwMAPILongIntArrBuffer
+:TRwMAPIInt64ArrBuffer.:1
+TRwMAPIInt64ArrBufferp>%
+TRwMAPIInt64ArrBuffer$>%
+:TRwMAPISingleArrBuffer.:1
+TRwMAPISingleArrBuffer
+TRwMAPISingleArrBufferD?%
+:TRwMAPIDoubleArrBuffer.:1
+TRwMAPIDoubleArrBuffer
+TRwMAPIDoubleArrBufferh@%
+:TRwMAPIGUIDArrBuffer.:1
+uRwMAPIBase|
+TRwMAPIGUIDArrBuffer
+:TRwMAPIBinArrBuffer.:1
+:TRwMAPIBinArrBuffer.:2
+uRwMAPIBase0DA
+TRwMAPIBinArrBuffer
+FMAPIValue
+TRwMAPIPropValueM
+TRwMAPIPropValue
+MAPIValue
+TRwMAPIPropItem_
+TRwMAPIPropItem
+TRwMAPIPropItems:
+TRwMAPIPropItems
+IRwMAPIPropEx
+TRwMAPIPrope
+TRwMAPIProp
+C:\PDCComponenten101Berlin\RAPWare\source\ComponentSets\Components\mapi\uRwMapiBase.pas
+The size of the specified EntryID does not match the size of a TMAPIUID!
+TRwMAPIStorageSession.Destroy; Recount <> 0
+%s.%s is not supported by Simple MAPI!
+In order to use the DisplayProperties you must either add the VCL.fRwMAPIProperties or FMX.fRwMAPIProperties to your 
+uses clause!
+:TRwMAPIProp.:1
+:TRwMAPIProp.:2
+The requested property does not exist and MAPI_CREATE was not set in the ulFlags parameter.
+TRwOutlookMode
+uRwMAPIUtils
+TRwOutlookMajorVersion
+NoOutlookInstalled
+TRwOutlookInfo
+MAPIDLL
+\Outlook\InstallRoot
+OLMAPI32.dll
+SOFTWARE\Microsoft\Office\16.0\ClickToRun\REGISTRY\MACHINE\Software\Clients\Mail\Microsoft Outlook
+SOFTWARE\Microsoft\Office\15.0\ClickToRun\REGISTRY\MACHINE\Software\Clients\Mail\Microsoft Outlook
+SOFTWARE\Microsoft\Office\ClickToRun\REGISTRY\MACHINE\Software\Clients\Mail\Microsoft Outlook
+Software\Clients\Mail\Microsoft Outlook
+SOFTWARE\Microsoft\Office\16.0\Outlook\InstallRoot
+SOFTWARE\Microsoft\Office\15.0\Outlook\InstallRoot
+SOFTWARE\Microsoft\Office\14.0\Outlook\InstallRoot
+SOFTWARE\Microsoft\Office\13.0\Outlook\InstallRoot
+SOFTWARE\Microsoft\Office\12.0\Outlook\InstallRoot
+SOFTWARE\Microsoft\Office\9.0\Outlook\Setup
+Outlook.Application
+Outlook.Application.
+Please check if you are running your application in the same security context as Outlook!
+\SOFTWARE\Microsoft\Office\11.0\Outlook\Options\Mail\
+FixOutlookRegKeys.reg
+OUTLMIME.DLL
+Microsoft Outlook
+\OUTLMIME.DLL
+Failed to determine the location of the OUTLMIME.dll
+OLMAPI32.DLL
+\OLMAPI32.DLL
+Failed to determine the location of the OLMAPI32.dll
+@="MAPIPSFactory"
+@="mapi32.dll"
+@="IMAPISession"
+@="IMAPITable"
+@="IMAPIAdviseSink"
+@="IMAPIProp"
+@="IMAPIStatus"
+@="IMAPIMsgStore"
+@="IMAPIContainer"
+@="IMAPIFolder"
+@="IMAPIControl"
+@="IMAPISpoolerService"
+@="IMAPIProgress"
+@="IMAPIViewContext"
+@="IMAPIFormMgr"
+@="IMAPIFormInfo"
+@="IMAPIFormRegistry"
+@="IMAPIForm"
+@="IMAPIViewAdviseSink"
+@="IMAPIFormContainer"
+@="IMAPIFormAdviseSink"
+@="IMAPILogonRemote"
+@="IMAPIProfAdminRemote"
+@="IMAPIFormFactory"
+@="IMAPIMessageSite"
+@="Outlook 10 Account Manager"
+TRwMAPIInfoRec
+ExtendedMAPI
+SimpleMAPI
+FCallMAPIUninitialize
+TMAPIState&
+LoadMAPIClientDLL
+AMAPIClient
+AUsingExtendedMAPI
+TMAPIState
+uRwMAPILib
+MAPIXVER
+,"Microsoft Outlook"
+C:\PDCComponenten101Berlin\RAPWare\source\ComponentSets\Components\mapi\uRwMapiLib.pas
+MAPI32.dll
+Failed to load the given MAPI dll (%s)!
+The MAPI32.dll is already loaded. Please unload it first!
+Failed to locate the MAPI dll for the client "%0:s"!
+MAPI has not been initialized on this thread yet!
+MAPI has already been initialized on this thread with different arguments. You must unitialize MAPI first.
+RwLoadMAPI failed!
+(Windows NT only) The calling process is an NT service and registry keys required by MAPI could not be initialized.
+The version of OLE installed on the workstation is not compatible with this version of MAPI.
+MAPI sets up context specific to the current process.
+There is no MAPI Client Library (like MS Outlook) installed, or it is not the default MAPI client!
+RwInitializeMAPI
+The loaded MAPI dll is: 
+There are still active MAPI sessions in this thread. You must close these sessions first!
+EMAPI_USER_ABORT
+uRwMAPIH
+EMAPI_FAILURE
+EMAPI_LOGON_FAILURE
+EMAPI_LOGON_FAILURE4.'
+EMAPI_DISK_FULL
+EMAPI_INSUFFICIENT_MEMORY
+EMAPI_ACCESS_DENIED
+EMAPI_ACCESS_DENIED`0'
+EMAPI_TOO_MANY_SESSIONS
+EMAPI_TOO_MANY_FILES
+EMAPI_TOO_MANY_RECIPIENTS
+EMAPI_ATTACHMENT_NOT_FOUND
+EMAPI_ATTACHMENT_NOT_FOUNDX3'
+EMAPI_ATTACHMENT_OPEN_FAILUREX4'
+EMAPI_ATTACHMENT_OPEN_FAILURE 4'
+EMAPI_ATTACHMENT_WRITE_FAILURE
+EMAPI_UNKNOWN_RECIPIENT
+EMAPI_BAD_RECIPTYPE
+EMAPI_BAD_RECIPTYPE|6'
+EMAPI_NO_MESSAGES`7'
+EMAPI_NO_MESSAGES47'
+EMAPI_INVALID_MESSAGE
+EMAPI_TEXT_TOO_LARGE
+EMAPI_INVALID_SESSION
+EMAPI_INVALID_SESSION`9'
+EMAPI_TYPE_NOT_SUPPORTED
+EMAPI_AMBIGUOUS_RECIPIENT
+EMAPI_MESSAGE_IN_USE
+EMAPI_NETWORK_FAILURE
+EMAPI_NETWORK_FAILURE`<'
+EMAPI_INVALID_EDITFIELDS
+EMAPI_INVALID_RECIPS
+PMAPIFileDesc`>'
+MAPIFileDesc
+TMAPIFileDescArray
+uRwMAPIH`>'
+PMAPIRecipDesc\?'
+MAPIRecipDesc
+TMAPIRecipDescArray
+uRwMAPIH\?'
+PMAPIMessageT@'
+MAPIMessage0
+The action is not supported by Simple MAPI.
+The MAPILogon returned an invalid session handle.
+The loaded MAPI library does not support "MAPILogon"!
+The loaded MAPI library does not support "MAPILogoff"!
+An error occurred while allocating MAPI memory!
+MAPIAllocateBuffer
+The loaded MAPI library does not support "MAPIAllocateBuffer"!
+An error occurred while allocating more MAPI memory!
+MAPIAllocateMore
+The loaded MAPI library does not support "MAPIAllocateMore"!
+An error occurred while freeing a MAPI buffer!
+The loaded MAPI library does not support "MAPIFreeBuffer"!
+The loaded MAPI library does not support "MAPISendMail"!
+MAPIFindNext
+The loaded MAPI library does not support "MAPIFindNext"!
+MAPIReadMail
+The loaded MAPI library does not support "MAPIReadMail"!
+MAPIDeleteMail
+The loaded MAPI library does not support "MAPIDeleteMail"!
+MAPIAddress
+The loaded MAPI library does not support "MAPIAddress"!
+The loaded MAPI library does not support "ScCreateConversationIndex"!
+TRwMAPIProfSect
+uRwMAPIAdmin
+TRwMAPIAdminServices
+TRwMAPIAdminServicesdd'
+TRwMAPIProfileAdminU
+TRwMAPIProfileAdmin
+TRwMAPIStatusTable
+An error specific to a message service. To get the MAPIERROR structure describing the error, the client application 
+should call the IMsgServiceAdmin::GetLastError method.
+The MAPIUID pointed to by lpUID does not match that of an existing message service.
+s.GetMAPIStatus failed!
+uRwMAPIFormH
+IMAPIMessageSite
+IMAPIForm
+IMAPIViewContext
+IMAPIFormAdviseSink
+IMAPIViewAdviseSink
+IMAPIFormMgr
+MAPIOpenFormMgr
+The loaded MAPI library does not support "MAPIOpenFormMgr"!
+uRwMAPIFormMgr
+FMAPIError
+FMAPIForm
+FMAPIPersistMessage
+FOutlookApp
+FOutlookAppIntf
+FOutlookAppCreated
+FMAPIFormMgr
+TRwMAPIFormMgr:
+TRwMAPIFormMgr
+C:\PDCComponenten101Berlin\RAPWare\source\ComponentSets\Components\mapi\uRwMapiFormMgr.pas
+TRwMAPIAccount
+TRwMAPIAccountP
+uRwMAPIAccountMgr
+TRwMAPIAccounts
+TRwMAPIAccounts(
+TRwMAPIAccountManagerU
+TRwMAPIAccountManager
+TRwMAPIStreamAdapter
+uRwEasyMAPI
+FUseExtendedMAPI
+TRwMAPILogonInfoImpl:
+TRwMAPILogonInfoImpl
+UseExtendedMAPIh
+TRwMAPILogoffInfoImpl:
+TRwMAPILogoffInfoImpl
+FExtendedMAPI
+FSimpleMAPI
+TRwMAPIInfoU
+TRwMAPIInfotC(
+TRwMAPISessionInfo:
+TRwMAPISessionInfo
+FMAPIClient
+FMAPIInfo
+FExtMAPISessionIntf
+FSimpleMAPISession
+CheckUsingExtendedMAPI
+MAPIOBJECTp
+SimpleMAPISession
+MAPIInfo
+MAPIClient
+TRwMAPISessionProxy
+C:\PDCComponenten101Berlin\RAPWare\source\ComponentSets\Components\mapi\uRwEasyMAPI.pas
+Get_ExtendedMAPI
+The %s can only be used in combination with Extended MAPI!
+%s.FlushQueues failed. The MAPI Spoolerstatus can't be retrieved!
+The MAPI Spooler does not support this operation!
+The FormManager is only supported by Microsoft Outlook!!
+Failed to get an IRwMAPIFormManager interface due to missing registry keys!
+Please contact your Software Vendor and ask them to add the missing registry keys needed to get an IRwMAPIFormManager 
+interface.
+In order to use the CreateFolderDialog you must either add the VCL.fRwMAPIFolderDialog or FMX.fRwMAPIFolderDialog to 
+your uses clause!
+%s.SetMAPIClient failed, because the session is already active. Please logoff first!
+%s.SetMAPIClient failed. "%s" is not installed on this system!
+VCL.uRwMAPIOutlook
+TRwOutlookSyncObject
+TRwOutlookSyncObjectK
+FMAPINamespace
+FQuitOutlookOnClose
+FLocalOutlookApp
+TRwOutlookSyncObjectsQ
+AMAPISession
+AOutlookApp
+TRwOutlookSyncObjects
+TFrmRwMAPIFields
+VCL.fRwMAPIFields
+TFrmRwMAPIProperties
+VCL.fRwMAPIProperties
+TFrmRwMAPIFolderDialog
+TFrmRwMAPIFolderDialogdD)
+VCL.fRwMAPIFolderDialog
+TRwMAPIFolderDialogImpl8
+TRwMAPIFolderDialogImpl
+TRwMAPILogonInfo6
+TRwMAPILogonInfo|i)
+VCL.uRwMAPISession
+UseExtendedMAPI
+TRwMAPILogoffInfo6
+TRwMAPILogoffInfo
+TRwMAPISession6
+SupportsExtendedMAPI
+TRwMAPISessionhq)
+The requested version of the Easy MAPI COM Server (%s) does not match the returned version (%s)!
+The Easy MAPI COM Server is needed to use MAPI in a "Cross-Bitness" environment (=where the bitness of the MAPI dll is 
+different than the bitness of the host application)!
+Please contact your software vendor, which can copy the required 'RwEasyMAPI64.exe' and/or 'RwEasyMAPI32.exe' to this 
+system and register it by executing it once using administrative rights and '/regserver' (without quotes) as parameter.
+TppSMTPEasyMAPI&
+TppSMTPEasyMAPI
+ppSMTPEasyMAPI
+Extended MAPI Failure
+TPdcEasyMapi&
+TPdcEasyMapi`
+RBEasyMapi
+OUTLOOK.APPLICATION
+ExportToOutLook`
+ExportToOutLook
+TppOutlineNode6
+TppOutlineNode
+ppOutlineNode
+TppOutlineDrawCommand6
+TppOutlineDrawCommand
+ppOutlineDrawCommand
+FSaveCompleteOutlineOnly
+SaveCompleteOutlineOnly
+IppOutlineParticipant
+ppOutlineParticipant
+TppOutlineSettings<
+TppOutlineSettings$H9
+ppOutlineSettings
+TppOutlineReportSettings@
+TppOutlineReportSettings
+ppOutlineReportSettings
+FOutline
+TppOutlineNodeCreator6
+TppOutlineNodeCreator
+ppOutlineNodeCreator
+OutlineSettings
+Outline
+TppOutlineReportNodeCreator*
+TppOutlineReportNodeCreator
+ppOutlineReportNodeCreator
+TppOutlineReportNodeCreator.EventNotify: Outline is nil
+TppOutlineReportNodeCreator.EventNotify: NodeCreatorComponent is nil
+FOutlineChildren
+FOutlineSettings
+iOutlineGetChildren
+iOutlineGetParent
+iOutlineNodeCreatorClass
+iOutlineSettings
+iOutlineSettingsChanged
+TppOutlineGroupNodeCreator6
+TppOutlineGroupNodeCreator
+ppOutlineGroupNodeCreator
+TppOutlineNodeCreateEvent
+FOnOutlineNodeCreate
+TppOutline6
+DoOnOutlineNodeCreate
+TppOutline
+ppOutline
+OnOutlineNodeCreate
+TppOutline.CreateNodeCreator: The outline participant does not support the IppOutlineParticipant interface.
+TppOutline.Initialize: Report is nil.
+NoOutline: DrillDown not supported
+TppTBXOutlook2007Theme5
+TppTBXOutlook2007Theme4
+ppTBXOutLook2007Theme
+FOutlinePopupMenu
+TppOutlineViewer6
+OutlineFullExpand
+OutlineFullCollapse
+aOutlineDrawCommand
+UpdateOutline
+TppOutlineViewer
+ppOutlineViewer
+OutlineVisible
+TppOutlineViewer.Notification: Do not try to free the embedded walkie talkie.
+PPEXPANDOUTLINE
+PPCOLLAPSEOUTLINE
+FOutlinePage
+FOutlineViewer
+FOutlineTab
+FOutlineEnabled
+TppOutlineNotebook6
+OutlineVisibility
+TppOutlineNotebook
+ppOutlineNotebook
+OutlineViewer
+OutlineEnabled
+OutlineParent0_7
+ShowOutline
+FShowOutlineWhenPreview
+FOutlineNotebook
+OutlineViewerD
+OutlineNotebook <>
+OutlineExists
+SuppressOutline
+GenerateOutlineDrawCommand
+Outlineh
+PopulateOutlineTextMetric
+TppEmailToolbar6
+TppEmailToolbar
+showOutlineSymbols
+FOutlineComplete
+FOutlineRoot
+OutlineComplete
+OutlineRoot
+GetOutlineDrawCommand
+TppPage.AddDrawCommand: Cannot add more than one draw outline command per page.
+FMapImage
+MapImage
+GetOutlineParent
+GetOutlineChildren
+ACCESS,ACCESSED,ACCOUNT,ACTIVATE,ACTIVE_INSTANCE_COUNT,ADD,ADMIN,ADVISE,AGENT,ALL,ALLOCATE,ALTER,ANALYZE,ANCILLARY,AND,
+ANY,AQ_TM_PROCESSES,ARCHIVE_LAG_TARGET,ARCHIVELOG,AS,ASC,ASSOCIATE,ATTRIBUTES,AUDIT,AUDIT_FILE_DEST,AUDIT_SYS_OPERATION
+S,AUDIT_TRAIL,AUTHENTICATED,AUTHID,AUTOALLOCATE,AUTOEXTEND,AUTOMATIC,BACKGROUND_CORE_DUMP,BACKGROUND_DUMP_DEST,BACKUP,B
+ACKUP_TAPE_IO_SLAVES,BECOME,BEFORE,BEHALF,BETWEEN,BINDING,BITMAP,BITMAP_MERGE_AREA_SIZE,BLANK_TRIMMING,BLOCK,BLOCKSIZE,
+BUFFER_POOL,BUFFER_POOL_KEEP,BUFFER_POOL_RECYCLE,BY,CACHE,CANCEL,CASCADE,CAST,CATEGORY,CHAINED,CHANGE,CHARACTER,CHECK,C
+HECKPOINT,CHILD,CHUNK,CIRCUITS,CLASS,CLONE,CLUSTER,CLUSTER_DATABASE,CLUSTER_DATABASE_INSTANCES,CLUSTER_INTERCONNECTS,CO
+ALESCE,COBOL,COLUMN,COLUMNS,COMMENT,COMMIT_POINT_STRENGTH,COMPATIBLE,COMPILE,COMPLETE,COMPOSITE_LIMIT,COMPRESS,COMPUTE,
+CONNECT,CONNECT_TIME,CONSIDER,CONSTRAINT,CONSTRAINTS,CONTENTS,CONTEXT,CONTINUE,CONTROL,CONTROL_FILE_RECORD_KEEP_TIME,CO
+NTROL_FILES,CONTROLFILE,CORE_DUMP_DEST,COST,CPU_COUNT,CPU_PER_CALL,CPU_PER_SESSION,CREATE,CREATE_BITMAP_AREA_SIZE,CREAT
+E_STORED_OUTLINES,CURRENT,CURRENT_USER,CURSOR_SHARING,CURSOR_SPACE_FOR_TIME,CYCLE,DANGLING,DATAFILE,DB_BLOCK_BUFFERS,DB
+_BLOCK_CHECKING,DB_BLOCK_CHECKSUM,DB_BLOCK_SIZE,DB_CACHE_ADVICE,DB_CACHE_SIZE,DB_CREATE_FILE_DEST,DB_DOMAIN,DB_FILE_MUL
+TIBLOCK_READ_COUNT,DB_FILE_NAME_CONVERT,DB_FILES,DB_KEEP_CACHE_SIZE,DB_NAME,DB_RECYCLE_CACHE_SIZE,DB_WRITER_PROCESSES,D
+BLINK_ENCRYPT_LOGIN,DBWR_IO_SLAVES,DEALLOCATE,DEBUG,DEFAULT,DEFERRED,DEFINER,DELETE,DEMAND,DETERMINES,DG_BROKER_START,D
+ICTIONARY,DIMENSION,DIRECTORY,DISABLE,DISASSOCIATE,DISK_ASYNCH_IO,DISMOUNT,DISPATCHERS,DISTINCT,DISTRIBUTED,DISTRIBUTED
+_LOCK_TIMEOUT,DML,DML_LOCKS,DOCUMENT,DROP,DRS_START,ELSE,ENABLE,ENQUEUE_RESOURCES,ESCAPE,ESTIMATE,EVENT,EVENTS,EXCEPT,E
+XCEPTIONS,EXCHANGE,EXCLUDING,EXCLUSIVE,EXISTS,EXPIRE,EXPLAIN,EXTENT,EXTERNALLY,FAILED_LOGIN_ATTEMPTS,FAL_CLIENT,FAL_SER
+VER,FAST,FAST_START_IO_TARGET,FAST_START_MTTR_TARGET,FAST_START_PARALLEL_ROLLBACK,FILE,FILE_MAPPING,FILESYSTEMIO_OPTION
+S,FIXED_DATE,FLUSH,FOR,FORCE,FOREIGN,FORTRAN,FREELIST,FREELISTS,FRESH,FROM,FROM_TZ,FUNCTIONS,GC_FILES_TO_LOCKS,GENERATE
+D,GLOBAL,GLOBAL_CONTEXT_POOL_SIZE,GLOBAL_NAME,GLOBAL_NAMES,GLOBALLY,GO,GRANT,GROUP,GROUPS,HASH,HASH_AREA_SIZE,HASH_JOIN
+_ENABLED,HASHKEYS,HAVING,HEAP,HI_SHARED_MEMORY_ADDRESS,HIERARCHY,HS_AUTOREGISTER,IDENTIFIED,IDLE_TIME,IFILE,IMMEDIATE,I
+N,INCLUDING,INCREMENT,INDEX,INDEXTYPE,INDEXTYPES,INFILE,INITIAL,INITIALIZED,INITIALLY,INITRANS,INSERT,INSTANCE,INSTANCE
+_GROUPS,INSTANCE_NAME,INSTANCE_NUMBER,INT,INTERSECT,INTO,INVALIDATE,IS,ISOLATION,JAVA,JAVA_MAX_SESSIONSPACE_SIZE,JAVA_P
+OOL_SIZE,JAVA_SOFT_SESSIONSPACE_LIMIT,JOB_QUEUE_PROCESSES,JOIN,KEEP,KEY,KILL,LARGE_POOL_SIZE,LAYERLISTS,LEVEL,LIBRARY,L
+ICENSE_MAX_SESSIONS,LICENSE_MAX_USERS,LICENSE_SESSIONS_WARNING,LIKE,LIMIT,LINK,LIST,LOB,LOCAL,LOCAL_LISTENER,LOCATOR,LO
+CK,LOCK_NAME_SPACE,LOCK_SGA,LOG_ARCHIVE_DEST,LOG_ARCHIVE_DUPLEX_DEST,LOG_ARCHIVE_FORMAT,LOG_ARCHIVE_MAX_PROCESSES,LOG_A
+RCHIVE_MIN_SUCCEED_DEST,LOG_ARCHIVE_START,LOG_ARCHIVE_TRACE,LOG_BUFFER,LOG_CHECKPOINT_INTERVAL,LOG_CHECKPOINT_TIMEOUT,L
+OG_CHECKPOINTS_TO_ALERT,LOG_FILE_NAME_CONVERT,LOG_PARALLELISM,LOGFILE,LOGGING,LOGICAL_READS_PER_CALL,LOGICAL_READS_PER_
+SESSION,LOGMNR_MAX_PERSISTENT_SESSIONS,MANAGE,MANAGED,MANUAL,MAP,MASTER,MATCHED,MATERIALIZED,MAX_COMMIT_PROPAGATION_DEL
+AY,MAX_DISPATCHERS,MAX_DUMP_FILE_SIZE,MAX_ENABLED_ROLES,MAX_ROLLBACK_SEGMENTS,MAX_SHARED_SERVERS,MAXDATAFILES,MAXEXTENT
+S,MAXINSTANCES,MAXLOGFILES,MAXLOGHISTORY,MAXLOGMEMBERS,MAXSIZE,MAXTRANS,MAXVALUE,MEMBER,MERGE,MINEXTENTS,MINIMIZE,MINIM
+UM,MINUS,MINVALUE,MODE,MODIFY,MODULE,MONITORING,MOUNT,MOVE,MOVEMENT,MULTISET,NAMED,NATIONAL,NESTED,NEVER,NEXT,NLS_CALEN
+DAR,NLS_COMP,NLS_CURRENCY,NLS_DATE_FORMAT,NLS_DATE_LANGUAGE,NLS_DUAL_CURRENCY,NLS_ISO_CURRENCY,NLS_LANGUAGE,NLS_LENGTH_
+SEMANTICS,NLS_NCHAR_CONV_EXCP,NLS_NUMERIC_CHARACTERS,NLS_TERRITORY,NLS_TIMESTAMP_FORMAT,NLS_TIMESTAMP_TZ_FORMAT,NO,NOAR
+CHIVELOG,NOAUDIT,NOCACHE,NOCOMPRESS,NOCOPY,NOCYCLE,NOFORCE,NOLOGGING,NOMAXVALUE,NOMINIMIZE,NOMINVALUE,NOMONITORING,NONE
+,NOORDER,NORELY,NORESETLOGS,NOREVERSE,NORMAL,NOROWDEPENDENCIES,NOSORT,NOT,NOTHING,NOVALIDATE,NOWAIT,NULL,O7_DICTIONARY_
+ACCESSIBILITY,OBJECT_CACHE_MAX_SIZE_PERCENT,OBJECT_CACHE_OPTIMAL_SIZE,OF,OFFLINE,OID,OLAP_PAGE_POOL_SIZE,ON,ONLINE,ONLY
+,OPEN_CURSORS,OPEN_LINKS,OPEN_LINKS_PER_INSTANCE,OPERATOR,OPTIMAL,OPTIMIZER_DYNAMIC_SAMPLING,OPTIMIZER_FEATURES_ENABLE,
+OPTIMIZER_INDEX_CACHING,OPTIMIZER_INDEX_COST_ADJ,OPTIMIZER_MAX_PERMUTATIONS,OPTIMIZER_MODE,OPTION,OR,ORACLE_TRACE_COLLE
+CTION_NAME,ORACLE_TRACE_COLLECTION_PATH,ORACLE_TRACE_COLLECTION_SIZE,ORACLE_TRACE_ENABLE,ORACLE_TRACE_FACILITY_NAME,ORA
+CLE_TRACE_FACILITY_PATH,ORDER,OS_AUTHENT_PREFIX,OS_ROLES,OUTLINE,OVERFLOW,OWN,PACKAGES,PARALLEL,PARALLEL_ADAPTIVE_MULTI
+_USER,PARALLEL_AUTOMATIC_TUNING,PARALLEL_EXECUTION_MESSAGE_SIZE,PARALLEL_INSTANCE_GROUP,PARALLEL_MAX_SERVERS,PARALLEL_M
+IN_PERCENT,PARALLEL_MIN_SERVERS,PARALLEL_THREADS_PER_CPU,PARAMETERS,PARTITION_VIEW_ENABLED,PARTITIONS,PASSWORD,PASSWORD
+_GRACE_TIME,PASSWORD_LIFE_TIME,PASSWORD_LOCK_TIME,PASSWORD_REUSE_MAX,PASSWORD_REUSE_TIME,PASSWORD_VERIFY_FUNCTION,PCTFR
+EE,PCTINCREASE,PCTTHRESHOLD,PCTUSED,PCTVERSION,PERCENT,PERMANENT,PGA_AGGREGATE_TARGET,PIPELINED,PLAN,PLI,PLSQL_COMPILER
+_FLAGS,PLSQL_NATIVE_C_COMPILER,PLSQL_NATIVE_LIBRARY_DIR,PLSQL_NATIVE_LIBRARY_SUBDIR_COUNT,PLSQL_NATIVE_LINKER,PLSQL_NAT
+IVE_MAKE_FILE_NAME,PLSQL_NATIVE_MAKE_UTILITY,PLSQL_V2_COMPATIBILITY,POST_TRANSACTION,PRE_PAGE_SGA,PREBUILD,PRECISION,PR
+IMARY,PRIOR,PRIVATE_SGA,PRIVILEGES,PROCESSES,PROFILE,PUBLIC,QUERY,QUERY_REWRITE_ENABLED,QUERY_REWRITE_INTEGRITY,QUIESCE
+,QUOTA,RDBMS_SERVER_DN,READ,READ_ONLY_OPEN_DELAYED,REBUILD,RECORDS_PER_BLOCK,RECOVER,RECOVERABLE,RECOVERY,RECOVERY_PARA
+LLELISM,RECYCLE,REDUCED,REFERENCES,REFRESH,REGISTER,RELY,REMOTE_ARCHIVE_ENABLE,REMOTE_DEPENDENCIES_MODE,REMOTE_LISTENER
+,REMOTE_LOGIN_PASSWORDFILE,REMOTE_OS_AUTHENT,REMOTE_OS_ROLES,RENAME,REPLICATION_DEPENDENCY_TRACKING,RESET,RESETLOGS,RES
+IZE,RESOLVE,RESOLVER,RESOURCE,RESOURCE_LIMIT,RESOURCE_MANAGER_PLAN,RESTRICT,RESTRICTED,RESUMABLE,RESUME,REUSE,REVOKE,RE
+WRITE,RNDS,RNPS,ROLE,ROLES,ROLLBACK_SEGMENTS,ROW,ROW_LOCKING,ROWDEPENDENCIES,ROWLABEL,ROWNUM,ROWS,SAMPLE,SCN,SCOPE,SECT
+ION,SEGMENT,SELECT,SELECTIVITY,SEQUENCE,SERIAL_REUSE,SERVICE_NAMES,SESSION,SESSION_CACHED_CURSORS,SESSION_MAX_OPEN_FILE
+S,SESSIONS,SESSIONS_PER_USER,SGA_MAX_SIZE,SHADOW_CORE_DUMP,SHARE,SHARED,SHARED_MEMORY_ADDRESS,SHARED_POOL,SHARED_POOL_R
+ESERVED_SIZE,SHARED_POOL_SIZE,SHARED_SERVER_SESSIONS,SHARED_SERVERS,SHRINK,SIZE,SNAPSHOT,SOME,SORT,SORT_AREA_RETAINED_S
+IZE,SORT_AREA_SIZE,SOURCE,SPECIFICATION,SPECIFIED,SPFILE,SPLIT,SQL_TRACE,SQL92_SECURITY,STANDBY,STANDBY_ARCHIVE_DEST,ST
+ANDBY_FILE_MANAGEMENT,STAR_TRANSFORMATION_ENABLED,START,START_DATE,STATIC,STATISTICS,STATISTICS_LEVEL,STOP,STORAGE,STRU
+CTURE,SUBPARTITION,SUBPARTITIONS,SUCCESSFUL,SUSPEND,SWITCH,SYNONYM,SYSTEM,TABLE,TABLESPACE,TAPE_ASYNCH_IO,TEMPFILE,TEMP
+ORARY,THE,THEN,THREAD,THROUGH,TIME,TIMED_OS_STATISTICS,TIMED_STATISTICS,TIMEOUT,TO,TRACE_ENABLED,TRACEFILE_IDENTIFIER,T
+RACING,TRANSACTION,TRANSACTION_AUDITING,TRANSACTIONS,TRANSACTIONS_PER_ROLLBACK_SEGMENT,TRIGGER,TRUNCATE,TRUST,TYPES,UNA
+RCHIVED,UNDER,UNDO,UNDO_MANAGEMENT,UNDO_RETENTION,UNDO_SUPPRESS_ERRORS,UNDO_TABLESPACE,UNIFORM,UNION,UNIQUE,UNLIMITED,U
+NLOCK,UNQUIESCE,UNRECOVERABLE,UNTIL,UNUSABLE,UNUSED,UPDATE,USAGE,USE_INDIRECT_DATA_BUFFERS,USER_DUMP_DEST,VALIDATE,VALI
+DATION,VALUES,VARGRAPHIC,VARRAY,VIEW,WHERE,WITH,WITHOUT,WNDS,WNPS,WORKAREA_SIZE_POLICY
+DBMS_ALERT,DBMS_APPLICATION_INFO,DBMS_APPLY_ADM,DBMS_AQ,DBMS_AQ_EXP_HISTORY_TABLES,DBMS_AQ_EXP_INDEX_TABLES,DBMS_AQ_EXP
+_QUEUE_TABLES,DBMS_AQ_EXP_QUEUES,DBMS_AQ_EXP_SUBSCRIBER_TABLES,DBMS_AQ_EXP_TIMEMGR_TABLES,DBMS_AQ_EXP_ZECURITY,DBMS_AQ_
+IMP_INTERNAL,DBMS_AQ_IMP_ZECURITY,DBMS_AQ_IMPORT_INTERNAL,DBMS_AQ_SYS_EXP_ACTIONS,DBMS_AQ_SYS_EXP_INTERNAL,DBMS_AQ_SYS_
+IMP_INTERNAL,DBMS_AQADM,DBMS_AQADM_SYS,DBMS_AQADM_SYSCALLS,DBMS_AQELM,DBMS_AQIN,DBMS_AQJMS,DBMS_BACKUP_RESTORE,DBMS_CAP
+TURE_ADM,DBMS_DDL,DBMS_DEBUG,DBMS_DEFER,DBMS_DEFER_IMPORT_INTERNAL,DBMS_DEFER_QUERY,DBMS_DEFER_SYS,DBMS_DESCRIBE,DBMS_D
+ISTRIBUTED_TRUST_ADMIN,DBMS_EXPORT_EXTENSION,DBMS_FGA,DBMS_FLASHBACK,DBMS_HS_PASSTHROUGH,DBMS_IJOB,DBMS_INTERNAL_TRIGGE
+R,DBMS_IOT,DBMS_IREFRESH,DBMS_ISNAPSHOT,DBMS_JAVA_TEST,DBMS_JOB,DBMS_LDAP,DBMS_LIBCACHE,DBMS_LOB,DBMS_LOCK,DBMS_LOGMNR,
+DBMS_LOGMNR_CDC_PUBLISH,DBMS_LOGMNR_CDC_SUBSCRIBE,DBMS_LOGMNR_D,DBMS_LOGSTDBY,DBMS_METADATA,DBMS_MGWADM,DBMS_MGWMSG,DBM
+S_MVIEW,DBMS_OBFUSCATION_TOOLKIT,DBMS_ODCI,DBMS_OFFLINE_OG,DBMS_OFFLINE_SNAPSHOT,DBMS_OLAP,DBMS_ORACLE_TRACE_AGENT,DBMS
+_ORACLE_TRACE_USER,DBMS_OUTLN,DBMS_OUTLN_EDIT,DBMS_OUTPUT,DBMS_PCLXUTIL,DBMS_PICKLER,DBMS_PIPE,DBMS_PITR,DBMS_PLUGTS,DB
+MS_PROFILER,DBMS_PROPAGATION_ADM,DBMS_PRVTAQIM,DBMS_PRVTAQIP,DBMS_PRVTAQIS,DBMS_PRVTRMIE,DBMS_PSP,DBMS_PSWMG_IMPORT,DBM
+S_RANDOM,DBMS_RCVMAN,DBMS_RECTIFIER_DIFF,DBMS_REDEFINITION,DBMS_REFRESH,DBMS_REFRESH_EXP_LWM,DBMS_REFRESH_EXP_SITES,DBM
+S_REPAIR,DBMS_REPCAT,DBMS_REPCAT_ADMIN,DBMS_REPCAT_AUTH,DBMS_REPCAT_INSTANTIATE,DBMS_REPCAT_RGT,DBMS_REPUTIL,DBMS_RESOU
+RCE_MANAGER,DBMS_RESOURCE_MANAGER_PRIVS,DBMS_RESUMABLE,DBMS_RLS,DBMS_RMGR_GROUP_EXPORT,DBMS_RMGR_PACT_EXPORT,DBMS_RMGR_
+PLAN_EXPORT,DBMS_RMIN,DBMS_ROWID,DBMS_RULE,DBMS_RULE_ADM,DBMS_RULE_EXIMP,DBMS_SESSION,DBMS_SHARED_POOL,DBMS_SNAP_INTERN
+AL,DBMS_SNAP_REPAPI,DBMS_SNAPSHOT,DBMS_SNAPSHOT_UTL,DBMS_SPACE,DBMS_SPACE_ADMIN,DBMS_SQL,DBMS_STANDARD,DBMS_STATS,DBMS_
+STORAGE_MAP,DBMS_STREAMS,DBMS_STREAMS_ADM,DBMS_SUMADV,DBMS_SUMMARY,DBMS_SUMREF_CHILD,DBMS_SUMREF_PARENT,DBMS_SUMREF_UTI
+L,DBMS_SUMREF_UTIL2,DBMS_SUMVDM,DBMS_SYS_ERROR,DBMS_SYS_SQL,DBMS_SYSTEM,DBMS_TRACE,DBMS_TRANSACTION,DBMS_TRANSFORM,DBMS
+_TTS,DBMS_TYPES,DBMS_UTILITY,DBMS_WM,DBMS_XDB,DBMS_XDB_VERSION,DBMS_XDBT,DBMS_XMLDOM,DBMS_XMLGEN,DBMS_XMLPARSER,DBMS_XM
+LQUERY,DBMS_XMLSAVE,DBMS_XPLAN,DBMS_XSLPROCESSOR,DBMS_ZHELP,DBMS_ZHELP_IR,DBMSZEXP_SYSPKGGRNT,DEBUG_EXTPROC,DIANA,DIUTI
+L,ODCICONST,OUTLN_PKG,PBREAK,PBRPH,PBSDE,PBUTL,PIDL,PLITBLM,SDO_CS,SDO_GEOM,SDO_LRS,SDO_MIGRATE,SDO_TUNE,SDO_UTIL,STAND
+ARD,SYS_STUB_FOR_PURITY_ANALYSIS,UTL_COLL,UTL_ENCODE,UTL_FILE,UTL_FILE_DIR,UTL_HTTP,UTL_INADDR,UTL_PG,UTL_RAW,UTL_REF,U
+TL_SMTP,UTL_TCP,UTL_URL
+TppReportOutlineTreeBuilder@
+TppReportOutlineTreeBuilderx
+TppCustomOutlineSettingsDialog
+TppCustomOutlineSettingsDialog0
+rdbLayoutOutline2
+rdbLayoutOutline1
+TppOutlineLayoutBitmap
+TppOutlineLayoutBitmap@
+TppOutline1LayoutBitmap
+TppOutline2LayoutBitmap
+rlOutline1
+rlOutline2
+TppLayoutLineType
+FBandLayoutList
+TppOutline1LayoutW
+TppOutline1Layout<
+TppOutline2LayoutW
+TppOutline2Layout
+TppOutlineSettingsPreviewThread&
+TppOutlineSettingsPreviewThread
+ppOutlineSettingsPreviewThread
+lblOutlinePreview
+pnlOutlinePreview
+pnlOutlineSettings
+TppOutlineSettingsDialog
+ppOutlineSettingsDialog
+TppOutlineSettingsState
+TppOutlineSettingsState4%p
+OutlineSettingsDialog
+ShowOutlineSettingsDialog
+PPOUTLINE
+FReportOutline
+ReportOutline
+FReportOutlineVisible
+ReportOutlineHeight
+ObjectOutlineHeight
+ReportOutlineVisible
+FOutlookOleObject
+TppSMTPOutlook&
+TppSMTPOutlook
+ppSMTPOutlook
+Can not email TeeChart. Mapi Error: %d
+FOutLine
+OutLine\
+maPixels
+OutLine
+HatchStyleOutlinedDiamond
+gdiBitmapInfo
+FromBITMAPINFO
+IsOutlineVisible
+TabOutline<
+TabOutline
+FOutlineEditor
+Mapi32.dll
+Outlines or expands Pie slices when moving or clicking with mouse.
+FDecOutline
+FIncOutline
+TTreeMapItem
+TTreeMapItemp
+bfsOutline
+Kan grafiek niet e-mailen. Mapi Fout: %d
+OUTLINE=Omkadering
+FONT OUTLINES=Lettertype Uitlijnen
+OUTLINE GRADIENT=Omtrek Gradi
+Kann TeeChart nicht versenden. Mapi Fehler: %d
+OUTLINE=Umri
+FONT OUTLINES=Umri
+OUTLINE GRADIENT=Verlauf Umriss
+Ne peut pas envoyer le graphique par e-mail. Erreur Mapi: %d
+OUTLINE=Contour
+FONT OUTLINES=Contours de la police
+OUTLINE GRADIENT=Contour du gradient
+Impossibile inviare il grafico per email. Errore Mapi: %d
+OUTLINE=Contorno
+FONT OUTLINES=Contorno caratteri
+OUTLINE GRADIENT=Sfumatura contorno
+fico por correo elec. Error Mapi: %d
+OUTLINE=Borde
+FONT OUTLINES=Borde Fuentes
+OUTLINE GRADIENT=Gradiente marco
+. Mapi Hatas
+OUTLINE=S
+FONT OUTLINES=Yaz
+OUTLINE GRADIENT=Sinir E
+d MAPI: %d
+OUTLINE=Kontur
+FONT OUTLINES=Kontur czcionki
+OUTLINE GRADIENT=Kontur gradientowy
+ graf e-mailom. Chyba MAPI: %d
+OUTLINE=Obrys
+FONT OUTLINES=Obrysy fontu
+OUTLINE GRADIENT=Obrysov
+Nemohu odeslat e-mailem TeeChart. Chyba MAPI: %d
+FONT OUTLINES=Obrysy p
+OUTLINE GRADIENT=Prechod obrysu
+Nu pot expedia TeeChart prin email. Eroare Mapi: %d
+OUTLINE=Contur
+FONT OUTLINES=Conturul Caracterelor
+t un error Mapi: %d
+OUTLINE=Contorn
+FONT OUTLINES=Contorn Fonts
+OUTLINE GRADIENT=Gradient marc
+FUseMAPIforReports
+UseMAPIforReports
+EMapiUserAbort
+EMapiError
+MapiInstalled
+MAPI: %s. ErrorCode = %d
+kbscOutlookBar
+rbOutlookL
+rbMAPIP
+rbMAPIpersonalp
+rbOutlookPersonalt
+rbMAPIScheduler
+rbOutlookScheduler
+rbMAPI_SIMPLEL
+rbMAPIpersonal_SIMPLEP
+rbMAPIScheduler_SIMPLET
+rbOutlook
+rbMAPI
+rbMAPIpersonal
+rbOutlookPersonal
+rbMAPI_SIMPLE
+rbMAPIpersonal_SIMPLE
+rbMAPIScheduler_SIMPLE
+FOptionMailTo
+OptionMailTo
+SCT_REPORTMAILTO
+INSERT INTO STM_SCHEDULERTASKMAIL(STM_SCTID, STM_REPORTMAILTOUSER) SELECT 
+, STM_REPORTMAILTOUSER FROM STM_SCHEDULERTASKMAIL 
+STM_REPORTMAILTOUSER
+SCT_REPORTMAILTOUSER
+ConvertMAPISetting
+SELECT * FROM CONFIGDB WHERE IDENT = 'USEMAPIFORREPORTS' AND SECTION = '
+CONVERTMAPIFORREPORTS
+<a href="mailto:info@bemet.nl?subject=
+MAILTO:
+cbMailTo
+mmMailTo
+lbEmailTot
+lbEmailTo
+cbMailToClick!
+cbMailToClick
+SELECT SCT_ID,SCT_NAME,SCI_INTERVAL,SCT_DAYOFMONTH,SCT_DAYOFMONTHYEAR, CASE SCT_TASKTYPEID WHEN 1 THEN LA_ALGOR WHEN 2 
+THEN LT_OMSCH END AS SCT_DESCRIPTION,SCT_MONTHOFYEAR,SCT_STARTDATE,SCT_STARTON,SCT_REPETITION,SCT_REPETITIONVALUE,SCT_S
+CRIPTBEFORE,SCT_SCRIPTAFTER,SCT_USER, SCT_ENABLED,SCT_STARTED,SCT_ENDTIME,SCT_RUNTIME,SCT_DATEMODIFIED,SCT_DATECREATED,
+SCT_NAMEMODIFIED,SCT_NAMECREATED,SCT_LASTEXECUTED,SCT_REALSTARTDATE,SCT_SQLTEXT,SCT_REPORTPRINT,SCT_REPORTMAILTO,SCT_RE
+PORTMAILTOUSER,SCT_REPORTSAVETOPDF,SCT_REPORTPDFFILEPATH,SCT_TASKTYPEID,SCT_TASKSELECTEDID,SCT_INTERVAL, SCT_COPYTO, 
+SCT_COPYALL, SCT_COPYDATABASE, SCT_COPYROOT, SCT_COPYWORK, SCT_COPYCURRENTUSER, SCT_COPYALLUSERS, SCT_ITEMLIST, 
+SCT_PROCESSALL, SCT_PROCESSAMOUNT, SCT_UPDATE, SCT_COMPLETEUPDATE, SCT_DISTCOMBILINES, 
+SCT_SERVICEINTERVAL,(SCT_MAXIDLETIME>0 OR SCT_MAXRUNTIME>0) AS SCT_RESTRICTIONS, 
+SCT_MAXIDLETIME,SCT_MAXRUNTIME,SCT_SERVERNAME,SCT_LASTSERVER, SCT_TEKST FROM SCT_SCHEDULERTASK LEFT OUTER JOIN 
+SCD_TASKDESCRIPTION ON (SCT_TASKTYPEID = SCD_ID) LEFT OUTER JOIN SCI_INTERVALS ON (SCT_INTERVAL = SCI_ID)LEFT OUTER 
+JOIN LT_LYTS ON (SCT_TASKSELECTEDID = LT_ID)LEFT OUTER JOIN LA_ALGOR ON (SCT_TASKSELECTEDID = LA_ID)
+sdxOnlyComponentsWithoutLinks
+sdxPatternOutlinedDiamond
+TdxCustomClassMapItem
+TdxCustomClassMapItemlo
+%TdxReportLayoutLabeledItemCaptionCell
+TdxReportLayoutLabeledItem
+ TdxPSLayoutLabeledItemDefinition
+ TdxPSLayoutLabeledItemDefinition$i
+TdxPSLayoutLookAndFeelProducer
+TdxPSLayoutLookAndFeelProducer@l
+TdxPSLayoutLabeledItemProducer
+#TdxPSLayoutLookAndFeelProducerCache
+#TdxPSLayoutLookAndFeelProducerCacheh
+%TdxPSLayoutLookAndFeelProducerFactory
+chkMailAdresInOutlook
+chkMailAdresInOutlookClick
+sdxErrorMaxOutlineLevel
+TdxSpreadSheetOutlineHelper
+TdxSpreadSheetOutlineHelper4
+outlineLevel
+outlinePr
+sdxFormatCellsDialogBorderOutline
+btnBordersOutline
+dxLayoutLookAndFeelList1D
+lciBorderOutline
+btnBordersOutlineClick
+dxLayoutLookAndFeelList1@
+dxLayoutLookAndFeelList
+dxLayoutLookAndFeelList1
+Winapi.Dwmapi
+cxDWMApi
+uRwMAPICodeH
+uRwMAPIguidH
+uRwMAPIAddressbookDialog
+uRwMAPIMsgStoreEvents
+uRwMAPITableEvents
+uRwMAPIFormManager
+uRwMAPIAddrBookParser
+uRwMAPIMsgStoreParser
+uRwMAPIImpersonate
+uRwMAPISpiH
+uRwMAPIICSEvents
+VCL.uRwMAPIFolderDialog
+Winapi.Mapi
+C:\PDCComponenten101Berlin\RAPWare\source\ComponentSets\Components\mapi\uRwMapiUtils.pas
+When the uRwMAPIUtils.TRwOutlookMajorVersion enum is altered (because Microsoft released a new version), the check for 
+"64-bits outlook installed" in SetupLib (and of course this Assert) need te be altered and SetupLib must be 
+recompiled!!!
+Outlook2007
+GetKeyboardLayoutList
+GetOutlineTextMetricsA
+DWMAPI.DLL
+TFRMRWMAPIFIELDS
+TFRMRWMAPIFOLDERDIALOG
+TFRMRWMAPIPROPERTIES
+TPPOUTLINESETTINGSDIALOG
+LayoutListWW
+Report Outline
+Outline 1
+Outline 2%Please enter a title for your report.
+Object Outline
+Hide Outline
+Show Outline
+Expand Outline
+Collapse Outline
+Outline Settings...
+Outline Settings
+Outline Preview:
+&Outline
+The "%d" style index is invalidMThe number of outline levels for both rows and columns cannot be more than 8.
+Outlined diamond
+Socket Error Code: %d($%X);Cannot connect to server on host '%s': Connection timed outLError on listening for incoming 
+connection:
+The library containing the COM Server is not registered and therefore cannot be found. Please contact your software 
+vendor, which can copy the required 'RwEasyMAPI64.exe' and/or 'RwEasyMAPI32.exe' to this system and register it by 
+executing it once using administrative rights and '/regserver' (without quotes) as parameter.
+]ppOutlineNode
+NppOutlineReportSettings
+sppSMTPMapi
+pRBEasyMapi
+*uRwMAPIInterfaces
+vppSMTPEasyMAPI
+vuRwMAPIBase
+`uRwMAPIExceptions
+%uRwMAPICodeH
+quRwEasyMAPI
+;uRwMAPITable
+euRwMAPIAddressbookContainer
+tuRwMAPIExchangeManageStore
+BuRwMAPILists
+=uRwMAPIMessageEx
+4uRwMAPIRecurrence
+~uRwMAPIICS
+^uRwMAPIImpersonate
+#uRwMAPIAccountMgr
+BVCL.uRwMAPISession
+8VCL.fRwMAPIFolderDialog
+EVCL.fRwMAPIProperties
+BVCL.fRwMAPIFields
+&STM_SCTID; UPPER(STM_REPORTMAILTOUSER)
+ARequest a accesscode by <a href="mailto:info@bemet.nl">email</a>.
+FrmRwMAPIFields
+MAPI Fields
+MAPI Table Fields
+8This form displays all available fields of a MAPI table.
+TfrmRwMAPIFolderDialog
+frmRwMAPIFolderDialog
+FrmRwMAPIProperties
+MAPI Properties
+MAPI Object Properties
+=This form displays all available properties of a MAPI object.
+OutlineSettings.CreateNode
+OutlineSettings.CreatePageNodes
+OutlineSettings.Enabled
+OutlineSettings.Visible
+Outline 2
+Versturen met Outlook
+E-mail bericht maken in Outlook
+MAPI - Extended
+MAPI - Simple
+
+

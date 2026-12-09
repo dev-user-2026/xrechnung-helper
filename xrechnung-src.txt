@@ -40,49 +40,42 @@ public static class MapiCore
     public static uint Details(IntPtr s, IntPtr u, IntPtr recip, uint f, uint r) { return SollBlockieren() ? 0u : Fn<DDetails>("MAPIDetails")(s, u, recip, f, r); }
 }
 === FILE: src\MapiProxyManager.cs ===
-using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace xrechnung;
 
 internal static class MapiProxyManager
 {
-    private const string ClientKeyName = "XRechnungMapi";
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool CreateHardLink(string lpFileName, string lpExistingFileName, IntPtr lpSecurityAttributes);
-
     public static void StelleMapiProxySicher(bool loggen = true)
     {
         try
         {
+            foreach (string f in new[] { @"C:\PDC\mapi32.dll", @"C:\PDC\olmapi32.dll", @"C:\PDC\xrechnung_mapi_core32.dll" })
+                if (File.Exists(f)) try { File.Delete(f); } catch { }
+
+            string ziel = Path.Combine(AppContext.BaseDirectory, "xrechnung_mapi32.dll");
+            if (!File.Exists(ziel)) return;
+
             foreach (RegistryKey root in new[] { Registry.CurrentUser, Registry.LocalMachine })
             {
                 foreach (string baseKey in new[] { @"Software\Clients\Mail", @"Software\WOW6432Node\Clients\Mail" })
                 {
                     try
                     {
-                        using var k = root.OpenSubKey(baseKey, true);
-                        if (k != null && string.Equals(k.GetValue("") as string, ClientKeyName, StringComparison.OrdinalIgnoreCase))
-                            k.SetValue("", "Microsoft Outlook");
-                        k?.DeleteSubKeyTree(ClientKeyName, false);
+                        using var mail = root.CreateSubKey(baseKey, true);
+                        mail?.SetValue("", "Microsoft Outlook");
+                        mail?.DeleteSubKeyTree("XRechnungMapi", false);
+                        using var ol = root.CreateSubKey($@"{baseKey}\Microsoft Outlook", true);
+                        if (ol != null)
+                        {
+                            ol.SetValue("DLLPath", ziel);
+                            ol.SetValue("DLLPathEx", ziel);
+                        }
                     }
                     catch { }
                 }
             }
-
-            string ziel = Path.Combine(AppContext.BaseDirectory, "xrechnung_mapi32.dll");
-            string pdcDir = @"C:\PDC";
-            if (Directory.Exists(pdcDir) && File.Exists(ziel))
-            {
-                try { File.Delete(Path.Combine(pdcDir, "xrechnung_mapi_core32.dll")); } catch { }
-                foreach (string name in new[] { "mapi32.dll", "olmapi32.dll" })
-                {
-                    string link = Path.Combine(pdcDir, name);
-                    if (!File.Exists(link)) CreateHardLink(link, ziel, IntPtr.Zero);
-                }
-            }
-            if (loggen) Program.Log("Lokale PdC-MAPI-Hardlinks aktiv (C:\\PDC\\mapi32.dll + olmapi32.dll); Registry auf Standard.");
+            if (loggen) Program.Log($"MAPI-Proxy auf 'Microsoft Outlook' DLLPathEx aktiv: '{ziel}'.");
         }
         catch (Exception ex) { if (loggen) Program.Log($"MAPI-Proxy Setup Fehler: {ex.Message}"); }
     }
