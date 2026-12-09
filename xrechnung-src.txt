@@ -801,8 +801,8 @@ internal static class Program {
     if (!_aktiv.TryAdd(pfad, 0)) return;
     string? kopie = null, fertigPdf = null, rgNrLock = null; bool gesendet = false;
     try {
-      string tempDir = Path.GetTempPath(); kopie = Path.Combine(tempDir, $"xr_work_{Guid.NewGuid():N}.pdf"); bool bereit = false; long lastLen = -1;
-      for (int i = 0; i < 60; i++) { try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.None); if (fs.Length > 1024 && fs.Length == lastLen) { using var dst = new FileStream(kopie, FileMode.Create, FileAccess.Write, FileShare.None); fs.CopyTo(dst); mtime = File.GetLastWriteTimeUtc(pfad); bereit = true; break; } lastLen = fs.Length; } catch { } Thread.Sleep(30); }
+      string tempDir = Path.GetTempPath(); kopie = Path.Combine(tempDir, $"xr_work_{Guid.NewGuid():N}.pdf"); bool bereit = false;
+      for (int i = 0; i < 60; i++) { try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); if (fs.Length > 1024) { using var dst = new FileStream(kopie, FileMode.Create, FileAccess.Write, FileShare.None); fs.CopyTo(dst); mtime = File.GetLastWriteTimeUtc(pfad); bereit = true; break; } } catch { } Thread.Sleep(25); }
       if (!bereit) return;
       PdfRechnungsDaten pdfDaten; try { pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie); } catch { return; }
       if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer) || !_aktivRgNr.TryAdd(pdfDaten.RechnungsNummer, 0)) return;
