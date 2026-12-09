@@ -736,6 +736,7 @@ using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 namespace xrechnung;
@@ -743,9 +744,8 @@ namespace xrechnung;
 internal static class Program
 {
     private static readonly ConcurrentDictionary<string, byte> _aktiv = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, DateTime> _erledigt = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, byte> _aktivRgNr = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, DateTime> _erledigtRgNr = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Regex _rgDateiRegex = new(@"\d{2}-\d{5}", RegexOptions.Compiled);
     private static readonly string _logPfad = ErmittleLogPfad();
     private static SynchronizationContext? _uiCtx;
     private static string _connStr = "DSN=remote_ads;";
@@ -848,11 +848,19 @@ internal static class Program
         catch (Exception ex) { Log($"Settings Fehler: {ex.Message}"); }
     }
 
+    private static bool IstRechnungsPdf(string pfad)
+    {
+        if (string.IsNullOrWhiteSpace(pfad) || !pfad.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return false;
+        if (pfad.Contains(@"\xr_versand\", StringComparison.OrdinalIgnoreCase)) return false;
+        string name = Path.GetFileNameWithoutExtension(pfad);
+        if (name.StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase)) return false;
+        return _rgDateiRegex.IsMatch(name);
+    }
     private static void UeberwacheTempOrdner()
     {
         string tempDir = Path.GetTempPath();
         foreach (string alt in Directory.EnumerateFiles(tempDir, "*.pdf"))
-            if (!Path.GetFileName(alt).StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase))
+            if (IstRechnungsPdf(alt))
                 try { File.Delete(alt); } catch { }
 
         using var fsw = new FileSystemWatcher(tempDir, "*.pdf")
@@ -864,30 +872,24 @@ internal static class Program
         };
         void Handle(object _, FileSystemEventArgs e)
         {
-            string p = e.FullPath;
-            if (string.IsNullOrWhiteSpace(p) || !p.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) return;
-            string name = Path.GetFileName(p);
-            if (p.Contains(@"\xr_versand\", StringComparison.OrdinalIgnoreCase) || name.StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase)) return;
-            Task.Run(() => VerarbeitePdf(p));
+            if (IstRechnungsPdf(e.FullPath)) Task.Run(() => VerarbeitePdf(e.FullPath));
         }
         fsw.Created += Handle; fsw.Changed += Handle; fsw.Renamed += (s, e) => Handle(s, e);
-        Log($"Temp-Watcher aktiv: {tempDir}");
+        Log($"Temp-Watcher aktiv (##-#####.pdf): {tempDir}");
         while (true)
         {
             Thread.Sleep(200);
-            try { foreach (string p in Directory.EnumerateFiles(tempDir, "*.pdf")) if (!Path.GetFileName(p).StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase)) Task.Run(() => VerarbeitePdf(p)); }
+            try { foreach (string p in Directory.EnumerateFiles(tempDir, "*.pdf")) if (IstRechnungsPdf(p)) Task.Run(() => VerarbeitePdf(p)); }
             catch { }
         }
     }
 
     private static void VerarbeitePdf(string pfad)
     {
-        if (_erledigt.TryGetValue(pfad, out var bis) && DateTime.UtcNow < bis) return;
         if (!_aktiv.TryAdd(pfad, 0)) return;
         string? kopie = null;
         string? fertigPdf = null;
         string? rgNrLock = null;
-        bool verarbeitet = false;
         try
         {
             string tempDir = Path.GetTempPath();
@@ -897,7 +899,7 @@ internal static class Program
             {
                 try
                 {
-                    using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.None);
                     if (fs.Length > 1024)
                     {
                         using var dst = new FileStream(kopie, FileMode.Create, FileAccess.Write, FileShare.None);
@@ -910,16 +912,14 @@ internal static class Program
                 Thread.Sleep(25);
             }
             if (!bereit) return;
-
+            try { File.Delete(pfad); } catch { }
             PdfRechnungsDaten pdfDaten;
             try { pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie); }
             catch { return; }
             if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) return;
-            if (_erledigtRgNr.TryGetValue(pdfDaten.RechnungsNummer, out var rgBis) && DateTime.UtcNow < rgBis) return;
             if (!_aktivRgNr.TryAdd(pdfDaten.RechnungsNummer, 0)) return;
             rgNrLock = pdfDaten.RechnungsNummer;
 
-            verarbeitet = true;
             Log($"Verarbeite Rechnung '{pdfDaten.RechnungsNummer}' aus '{Path.GetFileName(pfad)}'.");
 
             var repo = new PdC54AdsRepository(_connStr);
@@ -937,6 +937,7 @@ internal static class Program
                 AufUiThread(() => { using var f = new FehlerDialog("Fehler beim Erzeugen der XRechnung", fehler); ZeigeUeberPdc(f); });
                 return;
             }
+
             string saubereRgNr = string.Concat(dbR.RechnungsNummer.Split(Path.GetInvalidFileNameChars())).Trim();
             string zielName = string.IsNullOrWhiteSpace(saubereRgNr) ? Path.GetFileName(pfad) : $"{saubereRgNr}.pdf";
             string basisOrdner = !string.IsNullOrWhiteSpace(_pdfAusgabeOrdner) ? _pdfAusgabeOrdner.TrimEnd('\\') : @"C:\scan";
@@ -962,7 +963,6 @@ internal static class Program
 
             string betreff = Path.GetFileNameWithoutExtension(pfad);
             string text = $"Sehr geehrte Damen und Herren,\n\nanbei erhalten Sie unsere {betreff} als XRechnung-PDF.\n\nMit freundlichen Gr\u00FC\u00DFen";
-
             AufUiThread(() =>
             {
                 using (var v = new ValidierungsDialog(fertigPdf))
@@ -990,11 +990,10 @@ internal static class Program
         }
         finally
         {
-            _erledigt[pfad] = DateTime.UtcNow.AddSeconds(15);
-            if (!string.IsNullOrEmpty(rgNrLock)) { _erledigtRgNr[rgNrLock] = DateTime.UtcNow.AddSeconds(15); _aktivRgNr.TryRemove(rgNrLock, out _); }
+            if (!string.IsNullOrEmpty(rgNrLock)) _aktivRgNr.TryRemove(rgNrLock, out _);
             if (!string.IsNullOrEmpty(kopie)) try { File.Delete(kopie); } catch { }
             if (!string.IsNullOrEmpty(fertigPdf)) try { File.Delete(fertigPdf); } catch { }
-            if (verarbeitet) { _erledigt[pfad] = DateTime.UtcNow.AddSeconds(10); try { File.Delete(pfad); } catch { } }
+            try { File.Delete(pfad); } catch { }
             _aktiv.TryRemove(pfad, out _);
         }
     }
@@ -1012,7 +1011,6 @@ internal static class Program
         if (dlg != null && !dlg.IsDisposed && dlg.Visible)
         { SetWindowPos(dlg.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0043); BringWindowToTop(dlg.Handle); SetForegroundWindow(dlg.Handle); dlg.Activate(); }
     }
-
     private static DialogResult ZeigeUeberPdc(Form dlg)
     {
         if (_vorschauHwnd == IntPtr.Zero || !IsWindow(_vorschauHwnd) || !IsWindowVisible(_vorschauHwnd))
@@ -1058,7 +1056,6 @@ internal static class Program
         }
         return GetAncestor(startHwnd, 2);
     }
-
     private static void UeberwachePdcKlicks()
     {
         _mouseHookProc = (nCode, wParam, lParam) =>
@@ -1107,7 +1104,6 @@ internal static class Program
             ? string.Join(", ", treffer.SelectMany(x => x.Split(", ", StringSplitOptions.RemoveEmptyEntries)).Distinct(StringComparer.OrdinalIgnoreCase))
             : "anderes Programm";
     }
-
     private static string ErmittleProzessViaRestartManager(string pfad)
     {
         if (RmStartSession(out uint session, 0, Guid.NewGuid().ToString("N")) != 0) return "";
