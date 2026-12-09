@@ -439,14 +439,11 @@ public static partial class PdfRechnungsService
         doc.Internals.AddObject(ff);
         desc.Elements.SetReference("/FontFile2", ff);
         if (font.Elements.GetName("/Subtype") == "/Type1") font.Elements.SetName("/Subtype", "/TrueType");
-        if (!font.Elements.ContainsKey("/Widths"))
-        {
-            font.Elements.SetInteger("/FirstChar", 32);
-            font.Elements.SetInteger("/LastChar", 255);
-            var widths = new PdfArray(doc);
-            foreach (int w in LeseTtfBreiten(ttf)) widths.Elements.Add(new PdfInteger(w));
-            font.Elements.SetObject("/Widths", widths);
-        }
+        font.Elements.SetInteger("/FirstChar", 32);
+        font.Elements.SetInteger("/LastChar", 255);
+        var widths = new PdfArray(doc);
+        foreach (int w in LeseTtfBreiten(ttf)) widths.Elements.Add(new PdfInteger(w));
+        font.Elements.SetObject("/Widths", widths);
     }
 
     private static int[] LeseTtfBreiten(byte[] ttf)
@@ -480,23 +477,17 @@ public static partial class PdfRechnungsService
         string extNs = U("www.aiim.org", "pdfa/ns/extension") + "#";
         string schNs = U("www.aiim.org", "pdfa/ns/schema") + "#";
         string prpNs = U("www.aiim.org", "pdfa/ns/property") + "#";
-        string typNs = U("www.aiim.org", "pdfa/ns/type") + "#";
-        string fldNs = U("www.aiim.org", "pdfa/ns/field") + "#";
         string fxNs = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";
         return "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n" +
             "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n" +
-            "  <rdf:RDF xmlns:rdf=\"" + rdfNs + "\">\n" +
-            "    <rdf:Description rdf:about=\"\" xmlns:pdfaid=\"" + idNs + "\">\n" +
+            "  <rdf:RDF xmlns:rdf=\"" + rdfNs + "\" xmlns:pdfaid=\"" + idNs + "\" xmlns:fx=\"" + fxNs + "\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\">\n" +
+            "    <rdf:Description rdf:about=\"\">\n" +
             "      <pdfaid:part>3</pdfaid:part>\n" +
             "      <pdfaid:conformance>B</pdfaid:conformance>\n" +
-            "    </rdf:Description>\n" +
-            "    <rdf:Description rdf:about=\"\" xmlns:fx=\"" + fxNs + "\">\n" +
             "      <fx:ConformanceLevel>XRECHNUNG</fx:ConformanceLevel>\n" +
             "      <fx:DocumentFileName>factur-x.xml</fx:DocumentFileName>\n" +
             "      <fx:DocumentType>INVOICE</fx:DocumentType>\n" +
             "      <fx:Version>1.0</fx:Version>\n" +
-            "    </rdf:Description>\n" +
-            "    <rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\" xmlns:pdfaType=\"" + typNs + "\" xmlns:pdfaField=\"" + fldNs + "\">\n" +
             "      <pdfaExtension:schemas>\n" +
             "        <rdf:Bag>\n" +
             "          <rdf:li rdf:parseType=\"Resource\">\n" +
@@ -511,7 +502,6 @@ public static partial class PdfRechnungsService
             "                <rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>ConformanceLevel</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The conformance level of the embedded XML document</pdfaProperty:description></rdf:li>\n" +
             "              </rdf:Seq>\n" +
             "            </pdfaSchema:property>\n" +
-            "            <pdfaSchema:valueType><rdf:Seq/></pdfaSchema:valueType>\n" +
             "          </rdf:li>\n" +
             "        </rdf:Bag>\n" +
             "      </pdfaExtension:schemas>\n" +
