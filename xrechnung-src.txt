@@ -480,14 +480,18 @@ public static partial class PdfRechnungsService
         string fxNs = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";
         return "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n" +
             "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n" +
-            "  <rdf:RDF xmlns:rdf=\"" + rdfNs + "\" xmlns:pdfaid=\"" + idNs + "\" xmlns:fx=\"" + fxNs + "\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\">\n" +
-            "    <rdf:Description rdf:about=\"\">\n" +
+            "  <rdf:RDF xmlns:rdf=\"" + rdfNs + "\">\n" +
+            "    <rdf:Description rdf:about=\"\" xmlns:pdfaid=\"" + idNs + "\">\n" +
             "      <pdfaid:part>3</pdfaid:part>\n" +
             "      <pdfaid:conformance>B</pdfaid:conformance>\n" +
+            "    </rdf:Description>\n" +
+            "    <rdf:Description rdf:about=\"\" xmlns:fx=\"" + fxNs + "\">\n" +
             "      <fx:ConformanceLevel>XRECHNUNG</fx:ConformanceLevel>\n" +
             "      <fx:DocumentFileName>factur-x.xml</fx:DocumentFileName>\n" +
             "      <fx:DocumentType>INVOICE</fx:DocumentType>\n" +
             "      <fx:Version>1.0</fx:Version>\n" +
+            "    </rdf:Description>\n" +
+            "    <rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\">\n" +
             "      <pdfaExtension:schemas>\n" +
             "        <rdf:Bag>\n" +
             "          <rdf:li rdf:parseType=\"Resource\">\n" +
@@ -527,25 +531,37 @@ public static partial class PdfRechnungsService
             int endObj = curLatin.IndexOf("endobj", m.Index + m.Length, StringComparison.Ordinal);
             if (endObj < 0) continue;
             endObj += 6;
+            int origLen = endObj - objStart;
             byte[] neuObj = Encoding.Latin1.GetBytes($"{objNum} 0 obj\r\n<</Type/Metadata/Subtype/XML/Length {xmpBytes.Length}>>\r\nstream\r\n")
                 .Concat(xmpBytes).Concat(Encoding.Latin1.GetBytes("\r\nendstream\r\nendobj")).ToArray();
-            int delta = neuObj.Length - (endObj - objStart);
-            cur = cur[..objStart].Concat(neuObj).Concat(cur[endObj..]).ToArray();
-            string outLatin = Encoding.Latin1.GetString(cur);
-            var xm = Regex.Match(outLatin, @"(?<=\r?\n)xref\s*\r?\n");
-            if (xm.Success)
+            if (neuObj.Length < origLen)
             {
-                int xrefPos = xm.Index;
-                string head = outLatin[..xrefPos];
-                string tail = outLatin[xrefPos..];
-                tail = Regex.Replace(tail, @"^(\d{10})(\s+\d{5}\s+n\s*\r?\n)", x =>
+                int pad = origLen - neuObj.Length;
+                string xmpStr = Encoding.UTF8.GetString(xmpBytes).Replace("<?xpacket end=\"w\"?>", new string(' ', pad) + "<?xpacket end=\"w\"?>");
+                byte[] padded = Encoding.UTF8.GetBytes(xmpStr);
+                neuObj = Encoding.Latin1.GetBytes($"{objNum} 0 obj\r\n<</Type/Metadata/Subtype/XML/Length {padded.Length}>>\r\nstream\r\n")
+                    .Concat(padded).Concat(Encoding.Latin1.GetBytes("\r\nendstream\r\nendobj")).ToArray();
+            }
+            int delta = neuObj.Length - origLen;
+            cur = cur[..objStart].Concat(neuObj).Concat(cur[endObj..]).ToArray();
+            if (delta != 0)
+            {
+                string outLatin = Encoding.Latin1.GetString(cur);
+                var xm = Regex.Match(outLatin, @"(?<=\r?\n)xref\s*\r?\n");
+                if (xm.Success)
                 {
-                    long off = long.Parse(x.Groups[1].Value);
-                    if (off > objStart) off += delta;
-                    return off.ToString("D10") + x.Groups[2].Value;
-                }, RegexOptions.Multiline);
-                tail = Regex.Replace(tail, @"(startxref\s*\r?\n)(\d+)", x => x.Groups[1].Value + xrefPos);
-                cur = Encoding.Latin1.GetBytes(head + tail);
+                    int xrefPos = xm.Index;
+                    string head = outLatin[..xrefPos];
+                    string tail = outLatin[xrefPos..];
+                    tail = Regex.Replace(tail, @"^(\d{10})(\s+\d{5}\s+n\s*\r?\n)", x =>
+                    {
+                        long off = long.Parse(x.Groups[1].Value);
+                        if (off > objStart) off += delta;
+                        return off.ToString("D10") + x.Groups[2].Value;
+                    }, RegexOptions.Multiline);
+                    tail = Regex.Replace(tail, @"(startxref\s*\r?\n)(\d+)", x => x.Groups[1].Value + xrefPos);
+                    cur = Encoding.Latin1.GetBytes(head + tail);
+                }
             }
         }
         File.WriteAllBytes(dstPdf, cur);
@@ -753,7 +769,7 @@ internal static class Program
     [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmStartSession(out uint pSessionHandle, int dwSessionFlags, string strSessionKey);
     [DllImport("rstrtmgr.dll")] private static extern int RmEndSession(uint pSessionHandle);
     [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmRegisterResources(uint pSessionHandle, uint nFiles, string[] rgsFilenames, uint nApplications, IntPtr rgApplications, uint nServices, string[]? rgsServiceNames);
-    [DllImport("rstrtmgr.dll")] private static extern int RmGetList(uint dwSessionHandle, out uint pnProcInfoNeeded, ref uint pnProcInfo, [In, Out] RM_PROCESS_INFO[]? rgAffectedApps, ref uint lpdwRebootReasons);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmGetList(uint dwSessionHandle, out uint pnProcInfoNeeded, ref uint pnProcInfo, [In, Out] RM_PROCESS_INFO[]? rgAffectedApps, ref uint lpdwRebootReasons);
     [StructLayout(LayoutKind.Sequential)] private struct RM_UNIQUE_PROCESS { public int dwProcessId; public System.Runtime.InteropServices.ComTypes.FILETIME ProcessStartTime; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct RM_PROCESS_INFO
@@ -855,6 +871,7 @@ internal static class Program
             catch { }
         }
     }
+
     private static void VerarbeitePdf(string pfad)
     {
         if (!_aktiv.TryAdd(pfad, 0)) return;
@@ -942,7 +959,20 @@ internal static class Program
                 Log(m.WurdeGesendet ? "E-Mail gesendet." : "Abbruch im Mail-Dialog.");
             });
         }
-        catch (Exception ex) { Log($"Fehler: {ex}"); }
+        catch (Exception ex)
+        {
+            Log($"Fehler: {ex}");
+            AufUiThread(() =>
+            {
+                try
+                {
+                    using var f = new FehlerDialog("Unerwarteter Fehler", [new FehlerEintrag("Exception", $"{ex.Message}{Environment.NewLine}{Environment.NewLine}Aufrufkette:{Environment.NewLine}{ex}")]);
+                    if (_vorschauHwnd != IntPtr.Zero && IsWindow(_vorschauHwnd)) ZeigeUeberPdc(f);
+                    else f.ShowDialog();
+                }
+                catch { }
+            });
+        }
         finally
         {
             if (!string.IsNullOrEmpty(kopie)) try { File.Delete(kopie); } catch { }
@@ -951,6 +981,7 @@ internal static class Program
             _aktiv.TryRemove(pfad, out _);
         }
     }
+
     private static void AufUiThread(Action action)
     {
         if (_uiCtx == null) { action(); return; }
