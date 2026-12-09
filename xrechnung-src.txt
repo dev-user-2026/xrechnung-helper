@@ -982,6 +982,7 @@ internal static class Program
         }
         finally
         {
+            _erledigt[pfad] = DateTime.UtcNow.AddSeconds(15);
             if (!string.IsNullOrEmpty(kopie)) try { File.Delete(kopie); } catch { }
             if (!string.IsNullOrEmpty(fertigPdf)) try { File.Delete(fertigPdf); } catch { }
             if (verarbeitet) { _erledigt[pfad] = DateTime.UtcNow.AddSeconds(10); try { File.Delete(pfad); } catch { } }
