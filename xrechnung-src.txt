@@ -477,6 +477,8 @@ public static partial class PdfRechnungsService
         string extNs = U("www.aiim.org", "pdfa/ns/extension") + "#";
         string schNs = U("www.aiim.org", "pdfa/ns/schema") + "#";
         string prpNs = U("www.aiim.org", "pdfa/ns/property") + "#";
+        string typNs = U("www.aiim.org", "pdfa/ns/type") + "#";
+        string fldNs = U("www.aiim.org", "pdfa/ns/field") + "#";
         string fxNs = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";
         return "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n" +
             "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n" +
@@ -491,7 +493,7 @@ public static partial class PdfRechnungsService
             "      <fx:DocumentType>INVOICE</fx:DocumentType>\n" +
             "      <fx:Version>1.0</fx:Version>\n" +
             "    </rdf:Description>\n" +
-            "    <rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\">\n" +
+            "    <rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\" xmlns:pdfaType=\"" + typNs + "\" xmlns:pdfaField=\"" + fldNs + "\">\n" +
             "      <pdfaExtension:schemas>\n" +
             "        <rdf:Bag>\n" +
             "          <rdf:li rdf:parseType=\"Resource\">\n" +

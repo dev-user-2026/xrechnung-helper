@@ -1,0 +1,44 @@
+=== COMBINE ===
+Source PDF set to C:\scan\2026\07\AR\26-00151.pdf
+ZUGFeRD XML set to C:\MyProjects\Development\xrechnungen\xrechnung-helper\tools\factur-x.xml
+Output PDF set to C:\MyProjects\Development\xrechnungen\xrechnung-helper\tools\test_mustang_ok.pdf
+Format set to fx
+Version set to 2
+Profile  [M]INIMUM, BASIC [W]L, [B]ASIC,
+java.exe : [main] ERROR org.mustangproject.ZUGFeRD.ZUGFeRDExporterFromPDFA - XmpParsingException
+In Zeile:6 Zeichen:21
++ ... Out = "X" | & java -jar $jar --action combine --source "C:\scan\2026\ ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([main] ERROR or...arsingException:String) [], RemoteExcepti 
+   on
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+org.apache.xmpbox.xml.XmpParsingException: Invalid PDF/A namespace definition, prefix: pdfaExtension, 
+namespace: http://www.aiim.org/pdfa/ns/extension#
+	at org.apache.xmpbox.xml.PdfaExtensionHelper.checkNamespaceDeclaration(PdfaExtensionHelper.java:93)
+	at org.apache.xmpbox.xml.PdfaExtensionHelper.validateNaming(PdfaExtensionHelper.java:70)
+	at org.apache.xmpbox.xml.DomXmpParser.parseSchemaExtensions(DomXmpParser.java:278)
+	at org.apache.xmpbox.xml.DomXmpParser.parse(DomXmpParser.java:226)
+	at org.mustangproject.ZUGFeRD.ZUGFeRDExporterFromPDFA.getPDFAVersion(ZUGFeRDExporterFromPDFA.java:115)
+	at org.mustangproject.ZUGFeRD.ZUGFeRDExporterFromPDFA.load(ZUGFeRDExporterFromPDFA.java:137)
+	at org.mustangproject.commandline.Main.performCombine(Main.java:796)
+	at org.mustangproject.commandline.Main.main(Main.java:461)
+[main] ERROR ROOT - PDF-A version not supported
+java.lang.IllegalArgumentException: PDF-A version not supported
+	at org.mustangproject.ZUGFeRD.ZUGFeRDExporterFromPDFA.determineAndSetExporter(ZUGFeRDExporterFromPDFA.ja
+va:71)
+	at org.mustangproject.ZUGFeRD.ZUGFeRDExporterFromPDFA.load(ZUGFeRDExporterFromPDFA.java:137)
+	at org.mustangproject.commandline.Main.performCombine(Main.java:796)
+	at org.mustangproject.commandline.Main.main(Main.java:461)
+PDF-A version not supported
+[main] ERROR ROOT - In ZUGFeRDExporterFromPDFA, source must always be loaded before other operations are 
+performed.
+java.lang.RuntimeException: In ZUGFeRDExporterFromPDFA, source must always be loaded before other 
+operations are performed.
+	at org.mustangproject.ZUGFeRD.ZUGFeRDExporterFromPDFA.getExporter(ZUGFeRDExporterFromPDFA.java:79)
+	at org.mustangproject.ZUGFeRD.ZUGFeRDExporterFromPDFA.close(ZUGFeRDExporterFromPDFA.java:242)
+	at org.mustangproject.commandline.Main.performCombine(Main.java:822)
+	at org.mustangproject.commandline.Main.main(Main.java:461)
+[C]IUS, [E]N16931, EX[T]ENDED or [X]RECHNUNG (default: E):
+
+=== VALIDATE ===

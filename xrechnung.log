@@ -487,3 +487,17 @@ File name: 'C:\Users\Developer\AppData\Local\Temp\Rechnung 26-00150.pdf'
 [2026-12-09 08:08:49] === xrechnung v0.2.0.0 gestartet ===
 [2026-12-09 08:08:49] MAPI-Proxy aktiv: 'C:\Users\Developer\AppData\Local\XRechnung\mapi\xrechnung_mapi32.dll' (Outlook='C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL').
 [2026-12-09 08:08:49] Temp-Watcher aktiv: C:\Users\Developer\AppData\Local\Temp\
+[2026-12-09 08:14:38] === xrechnung v0.2.0.0 gestartet ===
+[2026-12-09 08:14:38] MAPI-Proxy aktiv: 'C:\Users\Developer\AppData\Local\XRechnung\mapi\xrechnung_mapi32.dll' (Outlook='C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL').
+[2026-12-09 08:14:38] Temp-Watcher aktiv: C:\Users\Developer\AppData\Local\Temp\
+[2026-12-09 08:14:44] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
+[2026-12-09 08:14:49] E-Mail gesendet.
+[2026-12-09 08:32:14] Verarbeite Rechnung '26-00151' aus 'tmp_pdf_file17714006421745284977.pdf'.
+[2026-12-09 08:32:16] Fehler: System.InvalidOperationException: The file is not a valid PDF document.
+   at PdfSharp.Pdf.IO.PdfReader.OpenFromStream(Stream stream, String password, PdfDocumentOpenMode openMode, PdfPasswordProvider passwordProvider, PdfReaderOptions options)
+   at PdfSharp.Pdf.IO.PdfReader.OpenFromFile(String path, String password, PdfDocumentOpenMode openMode, PdfPasswordProvider passwordProvider)
+   at PdfSharp.Pdf.IO.PdfReader.Open(String path, String password, PdfDocumentOpenMode openMode, PdfPasswordProvider passwordProvider, PdfReaderOptions options)
+   at PdfSharp.Pdf.IO.PdfReader.Open(String path, PdfDocumentOpenMode openMode, PdfReaderOptions options)
+   at xrechnung.PdfRechnungsService.ExtrahierePdfMerkmale(String pdfPfad) in C:\MyProjects\Development\xrechnungen\xrechnung\src\PdfRechnungsService.Extract.cs:line 15
+   at xrechnung.Program.VerarbeitePdf(String pfad) in C:\MyProjects\Development\xrechnungen\xrechnung\src\Program.cs:line 177
+[2026-12-09 08:42:07] E-Mail gesendet.
