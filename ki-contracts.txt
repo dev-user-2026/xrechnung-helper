@@ -17,3 +17,4 @@ Dateien für neuen Chat-Start (aus xrechnung-helper): ki-contracts.txt + working
 - Jeder ausgegebene Chunk beginnt mit: clear
 - Wenn ein Skript aus mehreren Chunks besteht, gibt jeder Teil (außer dem letzten) am Ende in der Konsole aus: Write-Host "Teil x/y - Erwarte Teil z" -ForegroundColor Cyan
 - Jedes Code-Skript endet mit: & "C:\MyProjects\Development\xrechnungen\xrechnung-helper\build-push.ps1"
+- Bei "Build fehlgeschlagen -> build.log erstellt & kopiert." ist build.log automatisch in der Zwischenablage; die KI fragt direkt nach Strg+V des build.log, falls die Ursache nicht sofort eindeutig ist.
