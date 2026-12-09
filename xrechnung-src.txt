@@ -1,3 +1,56 @@
+=== FILE: mapi32\FakeMapiSession.cs ===
+using System;
+using System.Runtime.InteropServices;
+
+public static class FakeMapiSession
+{
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int DQi(IntPtr self, IntPtr riid, out IntPtr ppv);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate uint DRef(IntPtr self);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int D0(IntPtr self);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int D1(IntPtr self, IntPtr a);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int D2(IntPtr self, IntPtr a, IntPtr b);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int D3(IntPtr self, IntPtr a, IntPtr b, IntPtr c);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int D4(IntPtr self, IntPtr a, IntPtr b, IntPtr c, IntPtr d);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int D5(IntPtr self, IntPtr a, IntPtr b, IntPtr c, IntPtr d, IntPtr e);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int D6(IntPtr self, IntPtr a, IntPtr b, IntPtr c, IntPtr d, IntPtr e, IntPtr f);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int D7(IntPtr self, IntPtr a, IntPtr b, IntPtr c, IntPtr d, IntPtr e, IntPtr f, IntPtr g);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int D8(IntPtr self, IntPtr a, IntPtr b, IntPtr c, IntPtr d, IntPtr e, IntPtr f, IntPtr g, IntPtr h);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int D11(IntPtr self, IntPtr a, IntPtr b, IntPtr c, IntPtr d, IntPtr e, IntPtr f, IntPtr g, IntPtr h, IntPtr i, IntPtr j, IntPtr k);
+
+    static readonly Delegate[] _keep;
+    static readonly IntPtr _obj;
+
+    static int Qi(IntPtr self, IntPtr riid, out IntPtr ppv) { ppv = self; return 0; }
+    static uint Ref(IntPtr self) { return 1; }
+    static int F0(IntPtr s) { return 0; }
+    static int F1(IntPtr s, IntPtr a) { return 0; }
+    static int F2(IntPtr s, IntPtr a, IntPtr b) { return 0; }
+    static int F3(IntPtr s, IntPtr a, IntPtr b, IntPtr c) { return 0; }
+    static int F4(IntPtr s, IntPtr a, IntPtr b, IntPtr c, IntPtr d) { return 0; }
+    static int F5(IntPtr s, IntPtr a, IntPtr b, IntPtr c, IntPtr d, IntPtr e) { return 0; }
+    static int F6(IntPtr s, IntPtr a, IntPtr b, IntPtr c, IntPtr d, IntPtr e, IntPtr f) { return 0; }
+    static int F7(IntPtr s, IntPtr a, IntPtr b, IntPtr c, IntPtr d, IntPtr e, IntPtr f, IntPtr g) { return 0; }
+    static int F8(IntPtr s, IntPtr a, IntPtr b, IntPtr c, IntPtr d, IntPtr e, IntPtr f, IntPtr g, IntPtr h) { return 0; }
+    static int F11(IntPtr s, IntPtr a, IntPtr b, IntPtr c, IntPtr d, IntPtr e, IntPtr f, IntPtr g, IntPtr h, IntPtr i, IntPtr j, IntPtr k) { return 0; }
+
+    static FakeMapiSession()
+    {
+        _keep = new Delegate[]
+        {
+            new DQi(Qi), new DRef(Ref), new DRef(Ref),
+            new D3(F3), new D2(F2), new D6(F6), new D4(F4), new D4(F4), new D2(F2),
+            new D6(F6), new D5(F5), new D4(F4), new D1(F1), new D2(F2), new D4(F4),
+            new D2(F2), new D2(F2), new D3(F3), new D3(F3), new D2(F2), new D11(F11), new D5(F5)
+        };
+        IntPtr vt = Marshal.AllocHGlobal(_keep.Length * 4);
+        for (int i = 0; i < _keep.Length; i++)
+            Marshal.WriteIntPtr(vt, i * 4, Marshal.GetFunctionPointerForDelegate(_keep[i]));
+        _obj = Marshal.AllocHGlobal(8);
+        Marshal.WriteIntPtr(_obj, 0, vt);
+    }
+
+    public static IntPtr GetSession() { return _obj; }
+}
 === FILE: mapi32\XRechnungMapiCore.cs ===
 using System;
 using System.Diagnostics;
@@ -56,16 +109,17 @@ internal static class MapiProxyManager
             foreach (string baseKey in new[] { @"Software\Clients\Mail", @"Software\WOW6432Node\Clients\Mail" })
             {
                 using var mail = Registry.CurrentUser.CreateSubKey(baseKey, true);
-                mail?.SetValue("", "Microsoft Outlook");
-                mail?.DeleteSubKeyTree("XRechnungMapi", false);
-                using var ol = Registry.CurrentUser.CreateSubKey($@"{baseKey}\Microsoft Outlook", true);
-                if (ol != null)
+                mail?.SetValue("", "XRechnungMapi");
+                using var xm = Registry.CurrentUser.CreateSubKey($@"{baseKey}\XRechnungMapi", true);
+                if (xm != null)
                 {
-                    ol.SetValue("DLLPath", ziel);
-                    ol.SetValue("DLLPathEx", ziel);
+                    xm.SetValue("", "XRechnung MAPI Proxy");
+                    xm.SetValue("DLLPath", ziel);
+                    xm.SetValue("DLLPathEx", ziel);
+                    xm.SetValue("RealOutlookMapi", @"C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL");
                 }
             }
-            if (loggen) Program.Log($"HKCU MAPI-Proxy aktiv: '{ziel}'.");
+            if (loggen) Program.Log($"HKCU Simple-MAPI-Proxy aktiv: '{ziel}'.");
         }
         catch (Exception ex) { if (loggen) Program.Log($"MAPI-Proxy Setup Fehler: {ex.Message}"); }
     }

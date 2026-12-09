@@ -685,3 +685,13 @@ File name: 'C:\Users\Developer\AppData\Local\Temp\Rechnung 26-00150.pdf'
 [2026-12-09 12:29:47] Abbruch bei Ueberschreiben.
 [2026-12-09 12:29:49] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
 [2026-12-09 12:29:51] Abbruch bei Ueberschreiben.
+[2026-12-09 12:31:58] === xrechnung v0.2.0.0 gestartet ===
+[2026-12-09 12:31:58] HKCU MAPI-Proxy aktiv: 'C:\MyProjects\Development\xrechnungen\xrechnung\bin\xrechnung_mapi32.dll'.
+[2026-12-09 12:31:58] Temp-Watcher aktiv (##-#####.pdf): C:\Users\Developer\AppData\Local\Temp\
+[2026-12-09 12:32:03] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
+[2026-12-09 12:32:06] Abbruch bei Ueberschreiben.
+[2026-12-09 12:32:30] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
+[2026-12-09 12:32:33] Abbruch bei Ueberschreiben.
+[2026-12-09 12:32:36] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
+[2026-12-09 12:32:38] Abbruch bei Ueberschreiben.
+[2026-12-09 12:34:57] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
