@@ -744,6 +744,8 @@ internal static class Program
 {
     private static readonly ConcurrentDictionary<string, byte> _aktiv = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, DateTime> _erledigt = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, byte> _aktivRgNr = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, DateTime> _erledigtRgNr = new(StringComparer.OrdinalIgnoreCase);
     private static readonly string _logPfad = ErmittleLogPfad();
     private static SynchronizationContext? _uiCtx;
     private static string _connStr = "DSN=remote_ads;";
@@ -884,6 +886,7 @@ internal static class Program
         if (!_aktiv.TryAdd(pfad, 0)) return;
         string? kopie = null;
         string? fertigPdf = null;
+        string? rgNrLock = null;
         bool verarbeitet = false;
         try
         {
@@ -910,6 +913,9 @@ internal static class Program
 
             var pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie);
             if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) return;
+            if (_erledigtRgNr.TryGetValue(pdfDaten.RechnungsNummer, out var rgBis) && DateTime.UtcNow < rgBis) return;
+            if (!_aktivRgNr.TryAdd(pdfDaten.RechnungsNummer, 0)) return;
+            rgNrLock = pdfDaten.RechnungsNummer;
 
             verarbeitet = true;
             Log($"Verarbeite Rechnung '{pdfDaten.RechnungsNummer}' aus '{Path.GetFileName(pfad)}'.");
@@ -983,6 +989,7 @@ internal static class Program
         finally
         {
             _erledigt[pfad] = DateTime.UtcNow.AddSeconds(15);
+            if (!string.IsNullOrEmpty(rgNrLock)) { _erledigtRgNr[rgNrLock] = DateTime.UtcNow.AddSeconds(15); _aktivRgNr.TryRemove(rgNrLock, out _); }
             if (!string.IsNullOrEmpty(kopie)) try { File.Delete(kopie); } catch { }
             if (!string.IsNullOrEmpty(fertigPdf)) try { File.Delete(fertigPdf); } catch { }
             if (verarbeitet) { _erledigt[pfad] = DateTime.UtcNow.AddSeconds(10); try { File.Delete(pfad); } catch { } }
@@ -1497,6 +1504,7 @@ public static class XRechnungValidatorClient
         string stdout = await stdoutTask;
         string stderr = await stderrTask;
         string roh = string.IsNullOrWhiteSpace(stderr) ? stdout : $"{stdout}\n--- STDERR ---\n{stderr}";
+        try { File.WriteAllText(@"C:\MyProjects\Development\xrechnungen\xrechnung-helper\valid.log", $"ExitCode={proc.ExitCode}\r\n{roh}"); } catch { }
         return WerteMustangAusgabeAus(stdout, stderr, proc.ExitCode);
     }
 
