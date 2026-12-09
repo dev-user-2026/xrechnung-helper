@@ -911,7 +911,9 @@ internal static class Program
             }
             if (!bereit) return;
 
-            var pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie);
+            PdfRechnungsDaten pdfDaten;
+            try { pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie); }
+            catch { return; }
             if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) return;
             if (_erledigtRgNr.TryGetValue(pdfDaten.RechnungsNummer, out var rgBis) && DateTime.UtcNow < rgBis) return;
             if (!_aktivRgNr.TryAdd(pdfDaten.RechnungsNummer, 0)) return;
@@ -1508,6 +1510,18 @@ public static class XRechnungValidatorClient
         return WerteMustangAusgabeAus(stdout, stderr, proc.ExitCode);
     }
 
+    public static async Task<(bool IstGueltig, List<FehlerEintrag> Fehler)> ValidierePdfAsync(string pdfPfad, CancellationToken ct = default)
+    {
+        var res = await PruefePdfAsync(pdfPfad, ct);
+        var liste = res.Meldungen
+            .Where(m => m.Schweregrad.Equals("Fehler", StringComparison.OrdinalIgnoreCase))
+            .Select(m => new FehlerEintrag(m.Code, m.Text))
+            .ToList();
+        if (!res.IstGueltig && liste.Count == 0)
+            liste.Add(new FehlerEintrag("Validator", res.Zusammenfassung));
+        return (res.IstGueltig, liste);
+    }
+
     private static string ErmittleMustangJarPfad()
     {
         string direkt = Path.Combine(AppContext.BaseDirectory, "tools", "Mustang-CLI.jar");
@@ -1541,17 +1555,7 @@ public static class XRechnungValidatorClient
         }
         return "java";
     }
-    public static async Task<(bool IstGueltig, List<FehlerEintrag> Fehler)> ValidierePdfAsync(string pdfPfad, CancellationToken ct = default)
-    {
-        var res = await PruefePdfAsync(pdfPfad, ct);
-        var liste = res.Meldungen
-            .Where(m => m.Schweregrad.Equals("Fehler", StringComparison.OrdinalIgnoreCase))
-            .Select(m => new FehlerEintrag(m.Code, m.Text))
-            .ToList();
-        if (!res.IstGueltig && liste.Count == 0)
-            liste.Add(new FehlerEintrag("Validator", res.Zusammenfassung));
-        return (res.IstGueltig, liste);
-    }
+
     private static ValidierungsErgebnis WerteMustangAusgabeAus(string stdout, string stderr, int exitCode)
     {
         var meldungen = new List<ValidierungsMeldung>();

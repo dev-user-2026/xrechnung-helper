@@ -1,4 +1,36 @@
-Gefunden: C:\scan\2026\07\AR\26-00150.pdf
-Fonts in 26-00150.pdf:
-Calibri
-Calibri,Bold
+ExitCode=0
+<?xml version="1.0" encoding="UTF-8"?>
+
+<validation filename="26-00151.pdf" datetime="2026-12-09 09:40:58">
+  <pdf>ValidationResult [flavour=3b, totalAssertions=2866, assertions=[], isCompliant=true]
+    <info>
+      <signature>unknown</signature>
+      <duration unit="ms">2264</duration>
+    </info>
+    <summary status="valid"/>
+  </pdf>  
+  <xml>
+    <info>
+      <version>2</version>
+      <profile>urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0</profile>
+      <validator version="2.26.0"/>
+      <rules>
+        <fired>16</fired>
+        <failed>0</failed>
+      </rules>
+      <duration unit="ms">2529</duration>
+    </info>
+    <summary status="valid"/>
+  </xml>
+  <summary status="valid"/>
+</validation>
+
+
+--- STDERR ---
+[main] INFO com.helger.schematron.xslt.SchematronResourceXSLTCache - Compiling XSLT instance [cpPath=/xslt/en16931schematron/EN16931-CII-validation.xslt; urlResolved=true; URL=jar:file:/C:/MyProjects/Development/xrechnungen/xrechnung/bin/tools/Mustang-CLI.jar!/xslt/en16931schematron/EN16931-CII-validation.xslt]
+[main] INFO com.helger.schematron.api.xslt.AbstractSchematronXSLTBasedResource - Applying Schematron XSLT on XML instance
+[main] INFO com.helger.schematron.xslt.SchematronResourceXSLTCache - Compiling XSLT instance [cpPath=/xslt/XR_30/XRechnung-CII-validation.xslt; urlResolved=true; URL=jar:file:/C:/MyProjects/Development/xrechnungen/xrechnung/bin/tools/Mustang-CLI.jar!/xslt/XR_30/XRechnung-CII-validation.xslt]
+[main] WARN com.helger.xml.transform.LoggingTransformErrorListener - [warn] Transformation warning (net.sf.saxon.trans.XPathException: A function that computes atomic values should use xsl:sequence rather than xsl:value-of)
+[main] WARN com.helger.xml.transform.LoggingTransformErrorListener - [warn] Transformation warning (net.sf.saxon.trans.XPathException: A function that computes atomic values should use xsl:sequence rather than xsl:value-of)
+[main] INFO com.helger.schematron.api.xslt.AbstractSchematronXSLTBasedResource - Applying Schematron XSLT on XML instance
+[main] INFO org.mustangproject.validator.ZUGFeRDValidator - Parsed PDF:valid XML:valid Signature:null Checksum:B5B06B48ECC4D702566573A345CF192FA93D29C6 Profile:urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0 Version:2 Took:4910ms Errors:[] ErrorIDs: []
