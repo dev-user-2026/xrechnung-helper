@@ -70,31 +70,36 @@ internal static class MapiProxyManager
                 _kopiert = true;
             }
 
+            foreach (string baseKey in new[] { @"SOFTWARE\Clients\Mail", @"SOFTWARE\WOW6432Node\Clients\Mail" })
+            {
+                try
+                {
+                    using var lm = Registry.LocalMachine.OpenSubKey(baseKey, true);
+                    if (lm != null && string.Equals(lm.GetValue("") as string, ClientKeyName, StringComparison.OrdinalIgnoreCase))
+                        lm.SetValue("", "Microsoft Outlook");
+                    lm?.DeleteSubKeyTree(ClientKeyName, false);
+                }
+                catch { }
+            }
+
             string dllPfad = Path.Combine(zielDir, "xrechnung_mapi32.dll");
             if (!File.Exists(dllPfad)) return;
 
             string realOutlook = ErmittleEchteOutlookMapiDll();
-            foreach (RegistryKey root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+            foreach (string baseKey in new[] { @"Software\Clients\Mail", @"Software\WOW6432Node\Clients\Mail" })
             {
-                foreach (string baseKey in new[] { @"Software\Clients\Mail", @"Software\WOW6432Node\Clients\Mail" })
+                using var mailRoot = Registry.CurrentUser.CreateSubKey(baseKey, true);
+                mailRoot?.SetValue("", ClientKeyName);
+                using var clientKey = Registry.CurrentUser.CreateSubKey($@"{baseKey}\{ClientKeyName}", true);
+                if (clientKey != null)
                 {
-                    try
-                    {
-                        using var mailRoot = root.CreateSubKey(baseKey, true);
-                        mailRoot?.SetValue("", ClientKeyName);
-                        using var clientKey = root.CreateSubKey($@"{baseKey}\{ClientKeyName}", true);
-                        if (clientKey != null)
-                        {
-                            clientKey.SetValue("", "XRechnung MAPI Proxy");
-                            clientKey.SetValue("DLLPath", dllPfad);
-                            clientKey.SetValue("DLLPathEx", dllPfad);
-                            if (!string.IsNullOrWhiteSpace(realOutlook)) clientKey.SetValue("RealOutlookMapi", realOutlook);
-                        }
-                    }
-                    catch { }
+                    clientKey.SetValue("", "XRechnung MAPI Proxy");
+                    clientKey.SetValue("DLLPath", dllPfad);
+                    clientKey.SetValue("DLLPathEx", dllPfad);
+                    if (!string.IsNullOrWhiteSpace(realOutlook)) clientKey.SetValue("RealOutlookMapi", realOutlook);
                 }
             }
-            if (loggen) Program.Log($"MAPI-Proxy aktiv (HKCU+HKLM): '{dllPfad}' (Outlook='{realOutlook}').");
+            if (loggen) Program.Log($"MAPI-Proxy aktiv: '{dllPfad}' (Outlook='{realOutlook}').");
         }
         catch (Exception ex) { if (loggen) Program.Log($"MAPI-Proxy Registrierung Fehler: {ex.Message}"); }
     }
