@@ -733,6 +733,7 @@ public static partial class PdfRechnungsService {
 using System.Collections.Concurrent; using System.Diagnostics; using System.Drawing; using System.Runtime.InteropServices; using System.Text; using System.Text.Json; using System.Text.RegularExpressions; using System.Windows.Forms;
 namespace xrechnung;
 internal static class Program {
+  sealed class HwndOwner(IntPtr h) : IWin32Window { public IntPtr Handle => h; }
   static readonly ConcurrentDictionary<string, byte> _aktiv = new(StringComparer.OrdinalIgnoreCase), _aktivRgNr = new(StringComparer.OrdinalIgnoreCase);
   static readonly ConcurrentDictionary<string, DateTime> _letzteZeit = new(StringComparer.OrdinalIgnoreCase);
   static readonly Regex _rgRe = new(@"\d{2}-\d{5}", RegexOptions.Compiled);
@@ -744,6 +745,7 @@ internal static class Program {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c);
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr64(IntPtr h, int i, IntPtr v);
   [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetWindowLong32(IntPtr h, int i, int v);
@@ -794,8 +796,8 @@ internal static class Program {
     if (!_aktiv.TryAdd(pfad, 0)) return;
     string? kopie = null, fertigPdf = null, rgNrLock = null; bool gesendet = false;
     try {
-      string tempDir = Path.GetTempPath(); kopie = Path.Combine(tempDir, $"xr_work_{Guid.NewGuid():N}.pdf"); bool bereit = false;
-      for (int i = 0; i < 60; i++) { try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.None); if (fs.Length > 1024) { using var dst = new FileStream(kopie, FileMode.Create, FileAccess.Write, FileShare.None); fs.CopyTo(dst); mtime = File.GetLastWriteTimeUtc(pfad); bereit = true; break; } } catch { } Thread.Sleep(25); }
+      string tempDir = Path.GetTempPath(); kopie = Path.Combine(tempDir, $"xr_work_{Guid.NewGuid():N}.pdf"); bool bereit = false; long lastLen = -1;
+      for (int i = 0; i < 60; i++) { try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.None); if (fs.Length > 1024 && fs.Length == lastLen) { using var dst = new FileStream(kopie, FileMode.Create, FileAccess.Write, FileShare.None); fs.CopyTo(dst); mtime = File.GetLastWriteTimeUtc(pfad); bereit = true; break; } lastLen = fs.Length; } catch { } Thread.Sleep(30); }
       if (!bereit) return;
       PdfRechnungsDaten pdfDaten; try { pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie); } catch { return; }
       if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer) || !_aktivRgNr.TryAdd(pdfDaten.RechnungsNummer, 0)) return;
@@ -828,8 +830,12 @@ internal static class Program {
     }
   }
   static void AufUiThread(Action a) { if (_uiCtx == null) { a(); return; } using var d = new ManualResetEventSlim(false); _uiCtx.Post(_ => { try { a(); } finally { d.Set(); } }, null); d.Wait(); }
-  public static void HolePdcKetteNachVorne(Form? dlg = null) { if (dlg != null && !dlg.IsDisposed && dlg.Visible) { SetWindowPos(dlg.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0043); BringWindowToTop(dlg.Handle); SetForegroundWindow(dlg.Handle); dlg.Activate(); } }
-  static DialogResult ZeigeUeberPdc(Form dlg) { if (_vorschauHwnd == IntPtr.Zero || !IsWindow(_vorschauHwnd) || !IsWindowVisible(_vorschauHwnd)) throw new InvalidOperationException($"Druckvorschau-Handle ungueltig (_vorschauHwnd=0x{_vorschauHwnd.ToInt64():X})."); IntPtr vh = _vorschauHwnd; var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080); int cx = wa.Left + wa.Width / 2, cy = wa.Top + wa.Height / 2; if (GetWindowRect(vh, out RECT r) && (r.Right - r.Left) > 200) { cx = (r.Left + r.Right) / 2; cy = (r.Top + r.Bottom) / 2; } var pos = new Point(Math.Max(20, cx - dlg.Width / 2), Math.Max(20, cy - dlg.Height / 2)); dlg.StartPosition = FormStartPosition.Manual; dlg.ShowInTaskbar = false; dlg.Load += (_, _) => { dlg.Location = pos; SetOwner(dlg.Handle, vh); }; dlg.Shown += (_, _) => { if (!dlg.IsDisposed && dlg.Visible) { dlg.Location = pos; HolePdcKetteNachVorne(dlg); } }; return dlg.ShowDialog(); }
+  public static void HolePdcKetteNachVorne(Form? dlg = null) {
+    IntPtr vh = _vorschauHwnd;
+    if (vh != IntPtr.Zero && IsWindow(vh)) { IntPtr haupt = GetWindow(vh, 4); if (haupt != IntPtr.Zero && IsWindow(haupt)) { SetWindowPos(haupt, IntPtr.Zero, 0, 0, 0, 0, 0x0043); BringWindowToTop(haupt); } SetWindowPos(vh, IntPtr.Zero, 0, 0, 0, 0, 0x0043); BringWindowToTop(vh); }
+    if (dlg != null && !dlg.IsDisposed && dlg.Visible) { SetWindowPos(dlg.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0043); BringWindowToTop(dlg.Handle); SetForegroundWindow(dlg.Handle); dlg.Activate(); }
+  }
+  static DialogResult ZeigeUeberPdc(Form dlg) { if (_vorschauHwnd == IntPtr.Zero || !IsWindow(_vorschauHwnd) || !IsWindowVisible(_vorschauHwnd)) throw new InvalidOperationException($"Druckvorschau-Handle ungueltig (_vorschauHwnd=0x{_vorschauHwnd.ToInt64():X})."); IntPtr vh = _vorschauHwnd; var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080); int cx = wa.Left + wa.Width / 2, cy = wa.Top + wa.Height / 2; if (GetWindowRect(vh, out RECT r) && (r.Right - r.Left) > 200) { cx = (r.Left + r.Right) / 2; cy = (r.Top + r.Bottom) / 2; } var pos = new Point(Math.Max(20, cx - dlg.Width / 2), Math.Max(20, cy - dlg.Height / 2)); dlg.StartPosition = FormStartPosition.Manual; dlg.ShowInTaskbar = false; dlg.Load += (_, _) => { dlg.Location = pos; SetOwner(dlg.Handle, vh); }; dlg.Shown += (_, _) => { if (!dlg.IsDisposed && dlg.Visible) { dlg.Location = pos; HolePdcKetteNachVorne(dlg); } }; return dlg.ShowDialog(new HwndOwner(vh)); }
   public static bool IstOutlookAktiv() => Process.GetProcessesByName("OUTLOOK").Length > 0;
   public static async Task StarteOutlookImHintergrundAsync(Form dlg) { if (!IstOutlookAktiv()) Process.Start(new ProcessStartInfo("outlook.exe") { UseShellExecute = true }); for (int i = 0; i < 40; i++) { await Task.Delay(250); bool da = false; EnumWindows((h, _) => { if (!IsWindowVisible(h)) return true; var c = new StringBuilder(64); GetClassName(h, c, c.Capacity); if (c.ToString().Equals("rctrl_renwnd32", StringComparison.OrdinalIgnoreCase)) { da = true; return false; } return true; }, IntPtr.Zero); if (da) break; } await Task.Delay(400); if (!dlg.IsDisposed) HolePdcKetteNachVorne(dlg); }
   static IntPtr FindeTopFensterMitSystemButtons(IntPtr s) { IntPtr c = s; for (int i = 0; i < 20 && c != IntPtr.Zero; i++) { int st = GetWindowLong(c, -16); if ((st & 0x00C00000) == 0x00C00000 && (st & 0x00080000) != 0 && (st & 0x00030000) != 0) return c; c = GetAncestor(c, 1); } return GetAncestor(s, 2); }
