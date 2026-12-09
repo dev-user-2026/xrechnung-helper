@@ -1,11 +1,11 @@
 ExitCode=0
 <?xml version="1.0" encoding="UTF-8"?>
 
-<validation filename="26-00151.pdf" datetime="2026-12-09 10:38:36">
+<validation filename="26-00151.pdf" datetime="2026-12-09 10:41:24">
   <pdf>ValidationResult [flavour=3b, totalAssertions=2866, assertions=[], isCompliant=true]
     <info>
       <signature>unknown</signature>
-      <duration unit="ms">2157</duration>
+      <duration unit="ms">2072</duration>
     </info>
     <summary status="valid"/>
   </pdf>  
@@ -18,7 +18,7 @@ ExitCode=0
         <fired>16</fired>
         <failed>0</failed>
       </rules>
-      <duration unit="ms">2396</duration>
+      <duration unit="ms">2384</duration>
     </info>
     <summary status="valid"/>
   </xml>
@@ -33,4 +33,4 @@ ExitCode=0
 [main] WARN com.helger.xml.transform.LoggingTransformErrorListener - [warn] Transformation warning (net.sf.saxon.trans.XPathException: A function that computes atomic values should use xsl:sequence rather than xsl:value-of)
 [main] WARN com.helger.xml.transform.LoggingTransformErrorListener - [warn] Transformation warning (net.sf.saxon.trans.XPathException: A function that computes atomic values should use xsl:sequence rather than xsl:value-of)
 [main] INFO com.helger.schematron.api.xslt.AbstractSchematronXSLTBasedResource - Applying Schematron XSLT on XML instance
-[main] INFO org.mustangproject.validator.ZUGFeRDValidator - Parsed PDF:valid XML:valid Signature:null Checksum:2C1BBC49E119DA98717DAB60445B74FA4CA15977 Profile:urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0 Version:2 Took:4684ms Errors:[] ErrorIDs: []
+[main] INFO org.mustangproject.validator.ZUGFeRDValidator - Parsed PDF:valid XML:valid Signature:null Checksum:03ED0E32E635853A0CDE62EFEF897C5F32E637F6 Profile:urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0 Version:2 Took:4567ms Errors:[] ErrorIDs: []
