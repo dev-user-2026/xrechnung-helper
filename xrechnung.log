@@ -653,3 +653,8 @@ File name: 'C:\Users\Developer\AppData\Local\Temp\Rechnung 26-00150.pdf'
 [2026-12-09 11:26:27] Abbruch im Mail-Dialog.
 [2026-12-09 11:26:29] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
 [2026-12-09 11:37:05] Abbruch bei Ueberschreiben.
+[2026-12-09 11:44:07] === xrechnung v0.2.0.0 gestartet ===
+[2026-12-09 11:44:07] Lokale PdC-MAPI-Hardlinks aktiv (C:\PDC\mapi32.dll); Registry auf Standard.
+[2026-12-09 11:44:07] Temp-Watcher aktiv (##-#####.pdf): C:\Users\Developer\AppData\Local\Temp\
+[2026-12-09 11:44:17] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
+[2026-12-09 11:44:23] Abbruch bei Ueberschreiben.

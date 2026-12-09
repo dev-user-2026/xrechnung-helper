@@ -71,22 +71,20 @@ internal static class MapiProxyManager
                 }
             }
 
-            string srcDir = AppContext.BaseDirectory;
+            string ziel = Path.Combine(AppContext.BaseDirectory, "xrechnung_mapi32.dll");
             string pdcDir = @"C:\PDC";
-            if (Directory.Exists(pdcDir))
+            if (Directory.Exists(pdcDir) && File.Exists(ziel))
             {
-                StelleHardLinkSicher(Path.Combine(pdcDir, "mapi32.dll"), Path.Combine(srcDir, "xrechnung_mapi32.dll"));
-                StelleHardLinkSicher(Path.Combine(pdcDir, "xrechnung_mapi_core32.dll"), Path.Combine(srcDir, "xrechnung_mapi_core32.dll"));
+                try { File.Delete(Path.Combine(pdcDir, "xrechnung_mapi_core32.dll")); } catch { }
+                foreach (string name in new[] { "mapi32.dll", "olmapi32.dll" })
+                {
+                    string link = Path.Combine(pdcDir, name);
+                    if (!File.Exists(link)) CreateHardLink(link, ziel, IntPtr.Zero);
+                }
             }
-            if (loggen) Program.Log("Lokale PdC-MAPI-Hardlinks aktiv (C:\\PDC\\mapi32.dll); Registry auf Standard.");
+            if (loggen) Program.Log("Lokale PdC-MAPI-Hardlinks aktiv (C:\\PDC\\mapi32.dll + olmapi32.dll); Registry auf Standard.");
         }
         catch (Exception ex) { if (loggen) Program.Log($"MAPI-Proxy Setup Fehler: {ex.Message}"); }
-    }
-
-    private static void StelleHardLinkSicher(string linkPfad, string zielPfad)
-    {
-        if (!File.Exists(zielPfad)) return;
-        if (!File.Exists(linkPfad)) CreateHardLink(linkPfad, zielPfad, IntPtr.Zero);
     }
 }
 === FILE: src\Models.cs ===
