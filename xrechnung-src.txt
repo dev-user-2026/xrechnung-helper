@@ -1448,115 +1448,151 @@ public class MailProxyDialog : Form
     }
 }
 === FILE: src\XRechnungValidatorClient.cs ===
-using System.Globalization;
+using System.Diagnostics;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
-using PdfSharp.Pdf;
-using PdfSharp.Pdf.Advanced;
-using PdfSharp.Pdf.IO;
 
 namespace xrechnung;
 
+public sealed record ValidierungsMeldung(string Schweregrad, string Code, string Text);
+
+public sealed record ValidierungsErgebnis(
+    bool IstGueltig,
+    string Zusammenfassung,
+    string RohAntwort,
+    IReadOnlyList<ValidierungsMeldung> Meldungen);
+
 public static class XRechnungValidatorClient
 {
-    public static Task<(bool Valid, List<string> Errors)> ValidierePdfAsync(string pdfPfad, string? _ = null)
+    public static async Task<ValidierungsErgebnis> PruefePdfAsync(string pdfPfad, CancellationToken ct = default)
     {
-        return Task.Run(() =>
+        if (!File.Exists(pdfPfad))
+            throw new FileNotFoundException("Die erzeugte XRechnung-PDF wurde nicht gefunden.", pdfPfad);
+
+        string jarPfad = ErmittleMustangJarPfad();
+        if (!File.Exists(jarPfad))
+            throw new FileNotFoundException($"Lokaler Validator nicht gefunden: {jarPfad}");
+
+        string javaPfad = ErmittleJavaPfad();
+        var psi = new ProcessStartInfo
         {
-            var errs = new List<string>();
-            try
+            FileName = javaPfad,
+            Arguments = $"-jar \"{jarPfad}\" --action validate --source \"{pdfPfad}\"",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
+        };
+
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Java-Prozess für Mustang-Validator konnte nicht gestartet werden.");
+        var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
+        var stderrTask = proc.StandardError.ReadToEndAsync(ct);
+        await proc.WaitForExitAsync(ct);
+
+        string stdout = await stdoutTask;
+        string stderr = await stderrTask;
+        string roh = string.IsNullOrWhiteSpace(stderr) ? stdout : $"{stdout}\n--- STDERR ---\n{stderr}";
+        return WerteMustangAusgabeAus(stdout, stderr, proc.ExitCode);
+    }
+
+    private static string ErmittleMustangJarPfad()
+    {
+        string direkt = Path.Combine(AppContext.BaseDirectory, "tools", "Mustang-CLI.jar");
+        if (File.Exists(direkt)) return direkt;
+
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d?.Parent != null)
+        {
+            string p1 = Path.Combine(d.FullName, "tools", "Mustang-CLI.jar");
+            if (File.Exists(p1)) return p1;
+            string p2 = Path.Combine(d.Parent.FullName, $"{d.Name}-helper", "tools", "Mustang-CLI.jar");
+            if (File.Exists(p2)) return p2;
+            d = d.Parent;
+        }
+        return direkt;
+    }
+
+    private static string ErmittleJavaPfad()
+    {
+        string? javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
+        if (!string.IsNullOrWhiteSpace(javaHome))
+        {
+            string exe = Path.Combine(javaHome, "bin", "java.exe");
+            if (File.Exists(exe)) return exe;
+        }
+        foreach (string baseDir in new[] { @"C:\Program Files\Eclipse Adoptium", @"C:\Program Files\Java", @"C:\Program Files\Microsoft" })
+        {
+            if (!Directory.Exists(baseDir)) continue;
+            string? gefunden = Directory.EnumerateFiles(baseDir, "java.exe", SearchOption.AllDirectories).FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(gefunden)) return gefunden;
+        }
+        return "java";
+    }
+    public static async Task<(bool IstGueltig, List<FehlerEintrag> Fehler)> ValidierePdfAsync(string pdfPfad, CancellationToken ct = default)
+    {
+        var res = await PruefePdfAsync(pdfPfad, ct);
+        var liste = res.Meldungen
+            .Where(m => m.Schweregrad.Equals("Fehler", StringComparison.OrdinalIgnoreCase))
+            .Select(m => new FehlerEintrag(m.Code, m.Text))
+            .ToList();
+        if (!res.IstGueltig && liste.Count == 0)
+            liste.Add(new FehlerEintrag("Validator", res.Zusammenfassung));
+        return (res.IstGueltig, liste);
+    }
+    private static ValidierungsErgebnis WerteMustangAusgabeAus(string stdout, string stderr, int exitCode)
+    {
+        var meldungen = new List<ValidierungsMeldung>();
+        int xmlStart = stdout.IndexOf("<validation", StringComparison.OrdinalIgnoreCase);
+        if (xmlStart < 0) xmlStart = stdout.IndexOf("<?xml", StringComparison.OrdinalIgnoreCase);
+
+        if (xmlStart >= 0)
+        {
+            string xmlText = stdout[xmlStart..].Trim();
+            int xmlEnd = xmlText.LastIndexOf("</validation>", StringComparison.OrdinalIgnoreCase);
+            if (xmlEnd >= 0) xmlText = xmlText[..(xmlEnd + "</validation>".Length)];
+
+            var doc = XDocument.Parse(xmlText);
+            var pdfReport = doc.Descendants("report").FirstOrDefault();
+            bool pdfOk = string.Equals(pdfReport?.Attribute("isCompliant")?.Value, "true", StringComparison.OrdinalIgnoreCase);
+
+            foreach (var rule in doc.Descendants("rule").Where(r => string.Equals(r.Attribute("status")?.Value, "failed", StringComparison.OrdinalIgnoreCase)))
             {
-                if (!File.Exists(pdfPfad))
-                    return (false, [$"PDF-Datei nicht gefunden: {pdfPfad}"]);
-
-                string rawPdf = Encoding.Latin1.GetString(File.ReadAllBytes(pdfPfad));
-                if (!rawPdf.Contains("<fx:ConformanceLevel>XRECHNUNG</fx:ConformanceLevel>", StringComparison.Ordinal))
-                    errs.Add("[PDF/A-3 XMP] Unkomprimierte Factur-X XMP-Metadaten (fx:ConformanceLevel) fehlen im PDF.");
-                if (!rawPdf.Contains("<pdfaid:part>3</pdfaid:part>", StringComparison.Ordinal))
-                    errs.Add("[PDF/A-3 XMP] PDF/A-3 Kennung (pdfaid:part=3) fehlt im unkomprimierten XMP-Stream.");
-
-                byte[]? xmlBytes = null;
-                using (var doc = PdfReader.Open(pdfPfad, PdfDocumentOpenMode.Import))
-                {
-                    if (!doc.Internals.Catalog.Elements.ContainsKey("/AF"))
-                        errs.Add("[PDF/A-3] Im PDF-Katalog fehlt der /AF-Eintrag (Associated Files) für factur-x.xml.");
-                    if (!doc.Internals.Catalog.Elements.ContainsKey("/OutputIntents"))
-                        errs.Add("[PDF/A-3] Im PDF-Katalog fehlt /OutputIntents (sRGB Farbprofil).");
-
-                    var names = doc.Internals.Catalog.Elements.GetDictionary("/Names");
-                    var ef = names?.Elements.GetDictionary("/EmbeddedFiles");
-                    var arr = ef?.Elements.GetArray("/Names");
-                    if (arr != null)
-                    {
-                        for (int i = 0; i < arr.Elements.Count - 1; i += 2)
-                        {
-                            if (arr.Elements.GetString(i) == "factur-x.xml")
-                            {
-                                var fspec = arr.Elements.GetDictionary(i + 1);
-                                var efDict = fspec?.Elements.GetDictionary("/EF");
-                                var streamObj = efDict?.Elements.GetDictionary("/F") ?? efDict?.Elements.GetDictionary("/UF");
-                                if (streamObj?.Stream != null)
-                                    xmlBytes = streamObj.Stream.UnfilteredValue;
-                            }
-                        }
-                    }
-                }
-                if (xmlBytes == null || xmlBytes.Length == 0)
-                {
-                    errs.Add("[Factur-X] Eingebettete Datei 'factur-x.xml' wurde im PDF nicht gefunden.");
-                    return (false, errs);
-                }
-
-                var xdoc = XDocument.Parse(Encoding.UTF8.GetString(xmlBytes));
-                XNamespace rsm = "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100";
-                XNamespace ram = "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100";
-                XNamespace udt = "urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100";
-
-                string Val(XElement? p, XName n) => p?.Element(n)?.Value.Trim() ?? "";
-                decimal Dec(string s) => decimal.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : 0m;
-
-                var ctx = xdoc.Root?.Element(rsm + "ExchangedDocumentContext")?.Element(ram + "GuidelineSpecifiedDocumentContextParameter");
-                if (!Val(ctx, ram + "ID").Contains("xrechnung_3.0"))
-                    errs.Add("[BT-24] Guideline-ID entspricht nicht XRechnung 3.0.");
-
-                var exd = xdoc.Root?.Element(rsm + "ExchangedDocument");
-                if (string.IsNullOrWhiteSpace(Val(exd, ram + "ID"))) errs.Add("[BT-1] Rechnungsnummer fehlt.");
-                if (!Regex.IsMatch(Val(exd?.Element(ram + "IssueDateTime"), udt + "DateTimeString"), @"^\d{8}$"))
-                    errs.Add("[BT-2] Rechnungsdatum ungültig (Format YYYYMMDD erwartet).");
-
-                var tx = xdoc.Root?.Element(rsm + "SupplyChainTradeTransaction");
-                var agr = tx?.Element(ram + "ApplicableHeaderTradeAgreement");
-                if (string.IsNullOrWhiteSpace(Val(agr, ram + "BuyerReference"))) errs.Add("[BT-10] Käuferreferenz (BuyerReference) fehlt.");
-
-                var lines = tx?.Elements(ram + "IncludedSupplyChainTradeLineItem").ToList() ?? [];
-                if (lines.Count == 0) errs.Add("[BG-25] Mindestens eine Rechnungsposition ist erforderlich.");
-
-                decimal sumLines = 0m;
-                foreach (var l in lines)
-                {
-                    var st = l.Element(ram + "SpecifiedLineTradeSettlement")?.Element(ram + "SpecifiedTradeSettlementLineMonetarySummation");
-                    sumLines += Dec(Val(st, ram + "LineTotalAmount"));
-                }
-
-                var sum = tx?.Element(ram + "ApplicableHeaderTradeSettlement")?.Element(ram + "SpecifiedTradeSettlementHeaderMonetarySummation");
-                decimal lineTotal = Dec(Val(sum, ram + "LineTotalAmount"));
-                decimal taxBasis = Dec(Val(sum, ram + "TaxBasisTotalAmount"));
-                decimal taxTotal = Dec(Val(sum, ram + "TaxTotalAmount"));
-                decimal grandTotal = Dec(Val(sum, ram + "GrandTotalAmount"));
-
-                if (Math.Abs(sumLines - lineTotal) > 0.02m) errs.Add($"[BR-CO-10] Positionssumme ({sumLines:0.00}) weicht von LineTotalAmount ({lineTotal:0.00}) ab.");
-                if (Math.Abs(lineTotal - taxBasis) > 0.02m) errs.Add($"[BR-CO-13] LineTotalAmount ({lineTotal:0.00}) weicht von TaxBasisTotalAmount ({taxBasis:0.00}) ab.");
-                if (Math.Abs((taxBasis + taxTotal) - grandTotal) > 0.02m) errs.Add($"[BR-CO-15] Netto + MwSt ({taxBasis + taxTotal:0.00}) weicht von GrandTotalAmount ({grandTotal:0.00}) ab.");
+                string spec = rule.Attribute("specification")?.Value ?? "PDF/A-3";
+                string clause = rule.Attribute("clause")?.Value ?? "";
+                string testNum = rule.Attribute("testNumber")?.Value ?? "";
+                string code = string.IsNullOrWhiteSpace(clause) ? spec : $"{spec}-{clause}-{testNum}";
+                string desc = rule.Element("description")?.Value?.Trim() ?? "PDF/A-3-Regel verletzt.";
+                meldungen.Add(new ValidierungsMeldung("Fehler", code, desc));
             }
-            catch (Exception ex)
+
+            var xmlStatus = doc.Descendants("xml").Elements("info").Elements("status").FirstOrDefault()?.Value?.Trim();
+            bool xmlOk = string.Equals(xmlStatus, "valid", StringComparison.OrdinalIgnoreCase);
+
+            foreach (var msg in doc.Descendants("messages").Elements())
             {
-                Program.Log($"Validierungs-Exception: {ex}");
-                errs.Add($"[Exception] {ex.Message}{Environment.NewLine}{Environment.NewLine}Aufrufkette:{Environment.NewLine}{ex}");
+                string typ = msg.Name.LocalName.ToLowerInvariant();
+                if (typ is not ("error" or "warning" or "notice")) continue;
+                string schw = typ == "error" ? "Fehler" : typ == "warning" ? "Warnung" : "Hinweis";
+                string code = msg.Attribute("criterion")?.Value ?? msg.Attribute("id")?.Value ?? "XRechnung";
+                string txt = msg.Value.Trim();
+                if (!string.IsNullOrWhiteSpace(txt))
+                    meldungen.Add(new ValidierungsMeldung(schw, code, txt));
             }
 
-            return (errs.Count == 0, errs);
-        });
+            bool fehlerVorhanden = meldungen.Any(m => m.Schweregrad.Equals("Fehler", StringComparison.OrdinalIgnoreCase));
+            bool gueltig = pdfOk && xmlOk && !fehlerVorhanden && exitCode == 0;
+            string sum = gueltig
+                ? "Lokale Prüfung erfolgreich: PDF/A-3b und XRechnung 3.0 sind gültig (0 Fehler)."
+                : $"Lokale Prüfung fehlgeschlagen ({meldungen.Count(m => m.Schweregrad == "Fehler")} Fehler).";
+            return new ValidierungsErgebnis(gueltig, sum, xmlText, meldungen);
+        }
+
+        string fallbackText = !string.IsNullOrWhiteSpace(stderr) ? stderr.Trim() : stdout.Trim();
+        if (string.IsNullOrWhiteSpace(fallbackText)) fallbackText = $"Mustang-CLI beendet mit ExitCode {exitCode}.";
+        meldungen.Add(new ValidierungsMeldung("Fehler", $"ExitCode {exitCode}", fallbackText));
+        return new ValidierungsErgebnis(false, "Lokaler Validator lieferte kein Prüfprotokoll.", fallbackText, meldungen);
     }
 }
 === FILE: xrechnung.csproj ===
@@ -1586,5 +1622,8 @@ public static class XRechnungValidatorClient
   <ItemGroup>
     <PackageReference Include="PDFsharp" Version="6.1.1" />
     <PackageReference Include="System.Data.Odbc" Version="10.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="tools\Mustang-CLI.jar" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
