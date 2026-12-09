@@ -439,11 +439,14 @@ public static partial class PdfRechnungsService
         doc.Internals.AddObject(ff);
         desc.Elements.SetReference("/FontFile2", ff);
         if (font.Elements.GetName("/Subtype") == "/Type1") font.Elements.SetName("/Subtype", "/TrueType");
-        font.Elements.SetInteger("/FirstChar", 32);
-        font.Elements.SetInteger("/LastChar", 255);
-        var widths = new PdfArray(doc);
-        foreach (int w in LeseTtfBreiten(ttf)) widths.Elements.Add(new PdfInteger(w));
-        font.Elements.SetObject("/Widths", widths);
+        if (!font.Elements.ContainsKey("/Widths"))
+        {
+            font.Elements.SetInteger("/FirstChar", 32);
+            font.Elements.SetInteger("/LastChar", 255);
+            var widths = new PdfArray(doc);
+            foreach (int w in LeseTtfBreiten(ttf)) widths.Elements.Add(new PdfInteger(w));
+            font.Elements.SetObject("/Widths", widths);
+        }
     }
 
     private static int[] LeseTtfBreiten(byte[] ttf)
@@ -477,6 +480,8 @@ public static partial class PdfRechnungsService
         string extNs = U("www.aiim.org", "pdfa/ns/extension") + "#";
         string schNs = U("www.aiim.org", "pdfa/ns/schema") + "#";
         string prpNs = U("www.aiim.org", "pdfa/ns/property") + "#";
+        string typNs = U("www.aiim.org", "pdfa/ns/type") + "#";
+        string fldNs = U("www.aiim.org", "pdfa/ns/field") + "#";
         string fxNs = "urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#";
         return "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n" +
             "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n" +
@@ -491,23 +496,22 @@ public static partial class PdfRechnungsService
             "      <fx:DocumentType>INVOICE</fx:DocumentType>\n" +
             "      <fx:Version>1.0</fx:Version>\n" +
             "    </rdf:Description>\n" +
-            "    <rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\">\n" +
+            "    <rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"" + extNs + "\" xmlns:pdfaSchema=\"" + schNs + "\" xmlns:pdfaProperty=\"" + prpNs + "\" xmlns:pdfaType=\"" + typNs + "\" xmlns:pdfaField=\"" + fldNs + "\">\n" +
             "      <pdfaExtension:schemas>\n" +
             "        <rdf:Bag>\n" +
-            "          <rdf:li>\n" +
-            "            <rdf:Description>\n" +
-            "              <pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema>\n" +
-            "              <pdfaSchema:namespaceURI>" + fxNs + "</pdfaSchema:namespaceURI>\n" +
-            "              <pdfaSchema:prefix>fx</pdfaSchema:prefix>\n" +
-            "              <pdfaSchema:property>\n" +
-            "                <rdf:Seq>\n" +
-            "                  <rdf:li><rdf:Description><pdfaProperty:name>DocumentFileName</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The name of the embedded XML invoice file</pdfaProperty:description></rdf:Description></rdf:li>\n" +
-            "                  <rdf:li><rdf:Description><pdfaProperty:name>DocumentType</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The type of the hybrid document in capital letters, e.g. INVOICE or ORDER</pdfaProperty:description></rdf:Description></rdf:li>\n" +
-            "                  <rdf:li><rdf:Description><pdfaProperty:name>Version</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The actual version of the standard applying to the embedded XML document</pdfaProperty:description></rdf:Description></rdf:li>\n" +
-            "                  <rdf:li><rdf:Description><pdfaProperty:name>ConformanceLevel</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The conformance level of the embedded XML document</pdfaProperty:description></rdf:Description></rdf:li>\n" +
-            "                </rdf:Seq>\n" +
-            "              </pdfaSchema:property>\n" +
-            "            </rdf:Description>\n" +
+            "          <rdf:li rdf:parseType=\"Resource\">\n" +
+            "            <pdfaSchema:schema>Factur-X PDFA Extension Schema</pdfaSchema:schema>\n" +
+            "            <pdfaSchema:namespaceURI>" + fxNs + "</pdfaSchema:namespaceURI>\n" +
+            "            <pdfaSchema:prefix>fx</pdfaSchema:prefix>\n" +
+            "            <pdfaSchema:property>\n" +
+            "              <rdf:Seq>\n" +
+            "                <rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentFileName</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The name of the embedded XML invoice file</pdfaProperty:description></rdf:li>\n" +
+            "                <rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>DocumentType</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The type of the hybrid document in capital letters, e.g. INVOICE or ORDER</pdfaProperty:description></rdf:li>\n" +
+            "                <rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>Version</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The actual version of the standard applying to the embedded XML document</pdfaProperty:description></rdf:li>\n" +
+            "                <rdf:li rdf:parseType=\"Resource\"><pdfaProperty:name>ConformanceLevel</pdfaProperty:name><pdfaProperty:valueType>Text</pdfaProperty:valueType><pdfaProperty:category>external</pdfaProperty:category><pdfaProperty:description>The conformance level of the embedded XML document</pdfaProperty:description></rdf:li>\n" +
+            "              </rdf:Seq>\n" +
+            "            </pdfaSchema:property>\n" +
+            "            <pdfaSchema:valueType><rdf:Seq/></pdfaSchema:valueType>\n" +
             "          </rdf:li>\n" +
             "        </rdf:Bag>\n" +
             "      </pdfaExtension:schemas>\n" +
