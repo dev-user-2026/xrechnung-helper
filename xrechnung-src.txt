@@ -743,6 +743,7 @@ namespace xrechnung;
 internal static class Program
 {
     private static readonly ConcurrentDictionary<string, byte> _aktiv = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, DateTime> _erledigt = new(StringComparer.OrdinalIgnoreCase);
     private static readonly string _logPfad = ErmittleLogPfad();
     private static SynchronizationContext? _uiCtx;
     private static string _connStr = "DSN=remote_ads;";
@@ -879,6 +880,7 @@ internal static class Program
 
     private static void VerarbeitePdf(string pfad)
     {
+        if (_erledigt.TryGetValue(pfad, out var bis) && DateTime.UtcNow < bis) return;
         if (!_aktiv.TryAdd(pfad, 0)) return;
         string? kopie = null;
         string? fertigPdf = null;
@@ -982,7 +984,7 @@ internal static class Program
         {
             if (!string.IsNullOrEmpty(kopie)) try { File.Delete(kopie); } catch { }
             if (!string.IsNullOrEmpty(fertigPdf)) try { File.Delete(fertigPdf); } catch { }
-            if (verarbeitet) try { File.Delete(pfad); } catch { }
+            if (verarbeitet) { _erledigt[pfad] = DateTime.UtcNow.AddSeconds(10); try { File.Delete(pfad); } catch { } }
             _aktiv.TryRemove(pfad, out _);
         }
     }
@@ -1554,8 +1556,10 @@ public static class XRechnungValidatorClient
             if (xmlEnd >= 0) xmlText = xmlText[..(xmlEnd + "</validation>".Length)];
 
             var doc = XDocument.Parse(xmlText);
+            var pdfEl = doc.Descendants("pdf").FirstOrDefault();
             var pdfReport = doc.Descendants("report").FirstOrDefault();
-            bool pdfOk = string.Equals(pdfReport?.Attribute("isCompliant")?.Value, "true", StringComparison.OrdinalIgnoreCase);
+            bool pdfOk = string.Equals(pdfEl?.Element("summary")?.Attribute("status")?.Value, "valid", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(pdfReport?.Attribute("isCompliant")?.Value, "true", StringComparison.OrdinalIgnoreCase);
 
             foreach (var rule in doc.Descendants("rule").Where(r => string.Equals(r.Attribute("status")?.Value, "failed", StringComparison.OrdinalIgnoreCase)))
             {
@@ -1567,7 +1571,9 @@ public static class XRechnungValidatorClient
                 meldungen.Add(new ValidierungsMeldung("Fehler", code, desc));
             }
 
-            var xmlStatus = doc.Descendants("xml").Elements("info").Elements("status").FirstOrDefault()?.Value?.Trim();
+            var xmlEl = doc.Descendants("xml").FirstOrDefault();
+            var xmlStatus = xmlEl?.Element("summary")?.Attribute("status")?.Value
+                ?? xmlEl?.Elements("info").Elements("status").FirstOrDefault()?.Value?.Trim();
             bool xmlOk = string.Equals(xmlStatus, "valid", StringComparison.OrdinalIgnoreCase);
 
             foreach (var msg in doc.Descendants("messages").Elements())
@@ -1581,8 +1587,10 @@ public static class XRechnungValidatorClient
                     meldungen.Add(new ValidierungsMeldung(schw, code, txt));
             }
 
+            var gesamtStatus = doc.Root?.Element("summary")?.Attribute("status")?.Value;
+            bool summaryOk = string.IsNullOrWhiteSpace(gesamtStatus) || string.Equals(gesamtStatus, "valid", StringComparison.OrdinalIgnoreCase);
             bool fehlerVorhanden = meldungen.Any(m => m.Schweregrad.Equals("Fehler", StringComparison.OrdinalIgnoreCase));
-            bool gueltig = pdfOk && xmlOk && !fehlerVorhanden && exitCode == 0;
+            bool gueltig = pdfOk && xmlOk && summaryOk && !fehlerVorhanden && exitCode == 0;
             string sum = gueltig
                 ? "Lokale Prüfung erfolgreich: PDF/A-3b und XRechnung 3.0 sind gültig (0 Fehler)."
                 : $"Lokale Prüfung fehlgeschlagen ({meldungen.Count(m => m.Schweregrad == "Fehler")} Fehler).";
