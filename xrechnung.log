@@ -501,3 +501,8 @@ File name: 'C:\Users\Developer\AppData\Local\Temp\Rechnung 26-00150.pdf'
    at xrechnung.PdfRechnungsService.ExtrahierePdfMerkmale(String pdfPfad) in C:\MyProjects\Development\xrechnungen\xrechnung\src\PdfRechnungsService.Extract.cs:line 15
    at xrechnung.Program.VerarbeitePdf(String pfad) in C:\MyProjects\Development\xrechnungen\xrechnung\src\Program.cs:line 177
 [2026-12-09 08:42:07] E-Mail gesendet.
+[2026-12-09 08:52:30] === xrechnung v0.2.0.0 gestartet ===
+[2026-12-09 08:52:30] MAPI-Proxy aktiv: 'C:\Users\Developer\AppData\Local\XRechnung\mapi\xrechnung_mapi32.dll' (Outlook='C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL').
+[2026-12-09 08:52:30] Temp-Watcher aktiv: C:\Users\Developer\AppData\Local\Temp\
+[2026-12-09 08:52:40] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
+[2026-12-09 08:52:44] E-Mail gesendet.

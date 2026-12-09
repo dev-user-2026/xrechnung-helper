@@ -474,7 +474,7 @@ public static partial class PdfRechnungsService
     {
         string rdfNs = U("www.w3.org", "1999/02/22-rdf-syntax-ns") + "#";
         string idNs = U("www.aiim.org", "pdfa/ns/id") + "/";
-        string extNs = U("www.aiim.org", "pdfa/ns/extension") + "#";
+        string extNs = U("www.aiim.org", "pdfa/ns/extension") + "/";
         string schNs = U("www.aiim.org", "pdfa/ns/schema") + "#";
         string prpNs = U("www.aiim.org", "pdfa/ns/property") + "#";
         string typNs = U("www.aiim.org", "pdfa/ns/type") + "#";
