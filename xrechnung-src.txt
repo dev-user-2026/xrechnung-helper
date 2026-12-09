@@ -410,7 +410,7 @@ public static partial class PdfRechnungsService
         {
             desc = new PdfDictionary(doc);
             desc.Elements.SetName("/Type", "/FontDescriptor");
-            desc.Elements.SetName("/FontName", font.Elements.GetName("/BaseFont") is { Length: > 0 } bf ? bf : "/ArialMT");
+            desc.Elements.SetName("/FontName", font.Elements.GetName("/BaseFont") is { Length: > 0 } bf ? bf : "/Calibri");
             desc.Elements.SetInteger("/Flags", 32);
             var bbox = new PdfArray(doc);
             bbox.Elements.Add(new PdfInteger(-665)); bbox.Elements.Add(new PdfInteger(-325));
@@ -426,10 +426,13 @@ public static partial class PdfRechnungsService
         }
         if (desc.Elements.ContainsKey("/FontFile") || desc.Elements.ContainsKey("/FontFile2") || desc.Elements.ContainsKey("/FontFile3")) return;
         string bn = font.Elements.GetName("/BaseFont").ToLowerInvariant();
+        bool bold = bn.Contains("bold"), italic = bn.Contains("italic") || bn.Contains("oblique");
         string winFonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-        string ttfName = bn.Contains("courier") ? (bn.Contains("bold") ? "courbd.ttf" : "cour.ttf")
-            : bn.Contains("times") ? (bn.Contains("bold") ? "timesbd.ttf" : "times.ttf")
-            : (bn.Contains("bold") ? "arialbd.ttf" : (bn.Contains("italic") || bn.Contains("oblique") ? "ariali.ttf" : "arial.ttf"));
+        string ttfName = bn.Contains("calibri") ? ((bold && italic) ? "calibriz.ttf" : bold ? "calibrib.ttf" : italic ? "calibrii.ttf" : "calibri.ttf")
+            : bn.Contains("tahoma") ? (bold ? "tahomabd.ttf" : "tahoma.ttf")
+            : bn.Contains("courier") ? (bold ? "courbd.ttf" : "cour.ttf")
+            : bn.Contains("times") ? (bold ? "timesbd.ttf" : "times.ttf")
+            : ((bold && italic) ? "arialbi.ttf" : bold ? "arialbd.ttf" : italic ? "ariali.ttf" : "arial.ttf");
         string ttfPfad = Path.Combine(winFonts, ttfName);
         if (!File.Exists(ttfPfad)) return;
         byte[] ttf = File.ReadAllBytes(ttfPfad);
