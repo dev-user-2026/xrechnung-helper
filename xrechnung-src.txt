@@ -1049,8 +1049,8 @@ public class ValidierungsDialog : Form
         spinner.Paint += (_, e) => { e.Graphics.SmoothingMode = SmoothingMode.AntiAlias; using var pen = new Pen(Color.FromArgb(43, 87, 154), 4.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round }; e.Graphics.DrawArc(pen, 6, 6, 42, 42, _winkel, 270); };
         var lblStatus = new Label { Left = 20, Top = 148, Width = 498, Height = 28, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 10f), Text = "XRechnung wird geprüft..." };
         var txtFehler = new TextBox { Left = 18, Top = 58, Width = 502, Height = 192, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle, BackColor = Color.FromArgb(255, 245, 245), ForeColor = Color.FromArgb(140, 20, 20), Font = new Font("Segoe UI", 9.5f), Visible = false };
-        var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(245, 247, 250) };
-        var btnAbbruch = new Button { Text = "Abbruch", Width = 104, Height = 32, Left = 416, Top = 10, Enabled = false, DialogResult = DialogResult.Cancel };
+        var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(245, 247, 250), Visible = false };
+        var btnAbbruch = new Button { Text = "Schließen", Width = 104, Height = 32, Left = 416, Top = 10, DialogResult = DialogResult.Cancel };
         footer.Controls.Add(btnAbbruch);
         rahmen.Controls.AddRange([spinner, lblStatus, txtFehler, footer, header]);
         Controls.Add(rahmen); CancelButton = btnAbbruch;
@@ -1069,7 +1069,7 @@ public class ValidierungsDialog : Form
             header.BackColor = Color.FromArgb(198, 40, 40); lblHeader.Text = "XRechnung-Validierung fehlgeschlagen";
             spinner.Visible = false; lblStatus.Visible = false;
             txtFehler.Text = string.Join(Environment.NewLine + Environment.NewLine, errs);
-            txtFehler.Visible = true; btnAbbruch.Enabled = true; btnAbbruch.Focus();
+            txtFehler.Visible = true; footer.Visible = true; btnAbbruch.Focus();
         };
     }
 }
