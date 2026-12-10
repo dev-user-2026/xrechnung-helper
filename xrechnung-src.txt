@@ -103,25 +103,26 @@ internal static class MapiProxyManager
     {
         try
         {
-            string ziel = Path.Combine(AppContext.BaseDirectory, "xrechnung_mapi32.dll");
-            if (!File.Exists(ziel)) return;
-
             foreach (string baseKey in new[] { @"Software\Clients\Mail", @"Software\WOW6432Node\Clients\Mail" })
             {
                 using var mail = Registry.CurrentUser.CreateSubKey(baseKey, true);
-                mail?.SetValue("", "XRechnungMapi");
-                using var xm = Registry.CurrentUser.CreateSubKey($@"{baseKey}\XRechnungMapi", true);
-                if (xm != null)
-                {
-                    xm.SetValue("", "XRechnung MAPI Proxy");
-                    xm.SetValue("DLLPath", ziel);
-                    xm.SetValue("DLLPathEx", ziel);
-                    xm.SetValue("RealOutlookMapi", @"C:\PROGRA~2\MICROS~2\Office12\OLMAPI32.DLL");
-                }
+                if (mail != null && string.Equals(mail.GetValue("") as string, "XRechnungMapi", StringComparison.OrdinalIgnoreCase))
+                    mail.SetValue("", "Microsoft Outlook");
+                mail?.DeleteSubKeyTree("XRechnungMapi", false);
             }
-            if (loggen) Program.Log($"HKCU Simple-MAPI-Proxy aktiv: '{ziel}'.");
+
+            string ziel = Path.Combine(AppContext.BaseDirectory, "xrechnung_mapi32.dll");
+            if (!File.Exists(ziel)) return;
+
+            using var hkLmOl = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Clients\Mail\Microsoft Outlook", true);
+            if (hkLmOl != null)
+            {
+                hkLmOl.SetValue("DLLPath", ziel);
+                hkLmOl.SetValue("DLLPathEx", ziel);
+            }
+            if (loggen) Program.Log($"MAPI-Proxy aktiv: '{ziel}'.");
         }
-        catch (Exception ex) { if (loggen) Program.Log($"MAPI-Proxy Setup Fehler: {ex.Message}"); }
+        catch (Exception ex) { if (loggen) Program.Log($"MAPI-Proxy Hinweis: {ex.Message}"); }
     }
 }
 === FILE: src\Models.cs ===
@@ -755,7 +756,7 @@ internal static class Program {
   static readonly ConcurrentDictionary<string, byte> _aktiv = new(StringComparer.OrdinalIgnoreCase), _aktivRgNr = new(StringComparer.OrdinalIgnoreCase);
   static readonly Regex _rgRe = new(@"\d{2}-\d{5}", RegexOptions.Compiled);
   static readonly string _logPfad = ErmittleLogPfad();
-  static SynchronizationContext? _uiCtx; static string _connStr = "DSN=remote_ads;", _pdfAusgabeOrdner = @"C:\scan"; static IntPtr _vorschauHwnd;
+  static SynchronizationContext? _uiCtx; static string _connStr = "DSN=remote_ads;", _pdfAusgabeOrdner = @"C:\scan", _pdcExePfad = @"C:\PDC\PDCWin.exe"; static IntPtr _vorschauHwnd;
   delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam); static LowLevelMouseProc? _mouseHookProc;
  
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
@@ -795,7 +796,7 @@ internal static class Program {
   }
   static string ErmittleLogPfad() { var d = new DirectoryInfo(AppContext.BaseDirectory); while (d?.Parent != null) { string h = Path.Combine(d.Parent.FullName, $"{d.Name}-helper"); if (Directory.Exists(h)) return Path.Combine(h, "xrechnung.log"); d = d.Parent; } return Path.Combine(AppContext.BaseDirectory, "xrechnung.log"); }
   public static void Log(string msg) { try { File.AppendAllText(_logPfad, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {msg}{Environment.NewLine}"); } catch { } }
-  static void LadeEinstellungen() { try { string cfg = Path.Combine(AppContext.BaseDirectory, "settings.json"); if (!File.Exists(cfg)) return; using var doc = JsonDocument.Parse(File.ReadAllText(cfg)); if (doc.RootElement.TryGetProperty("OdbcConnectionString", out var c) && !string.IsNullOrWhiteSpace(c.GetString())) _connStr = c.GetString()!; if (doc.RootElement.TryGetProperty("PdfAusgabeOrdner", out var o) && !string.IsNullOrWhiteSpace(o.GetString())) _pdfAusgabeOrdner = o.GetString()!; } catch (Exception ex) { Log($"Settings Fehler: {ex.Message}"); } }
+  static void LadeEinstellungen() { try { string cfg = Path.Combine(AppContext.BaseDirectory, "settings.json"); if (!File.Exists(cfg)) return; using var doc = JsonDocument.Parse(File.ReadAllText(cfg)); if (doc.RootElement.TryGetProperty("OdbcConnectionString", out var c) && !string.IsNullOrWhiteSpace(c.GetString())) _connStr = c.GetString()!; if (doc.RootElement.TryGetProperty("PdfAusgabeOrdner", out var o) && !string.IsNullOrWhiteSpace(o.GetString())) _pdfAusgabeOrdner = o.GetString()!; if (doc.RootElement.TryGetProperty("PdcExePfad", out var p) && !string.IsNullOrWhiteSpace(p.GetString())) _pdcExePfad = p.GetString()!; } catch (Exception ex) { Log($"Settings Fehler: {ex.Message}"); } }
   static bool IstRechnungsPdf(string p) => !string.IsNullOrWhiteSpace(p) && p.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) && !p.Contains(@"\xr_versand\", StringComparison.OrdinalIgnoreCase) && !Path.GetFileNameWithoutExtension(p).StartsWith("xr_work_", StringComparison.OrdinalIgnoreCase) && _rgRe.IsMatch(Path.GetFileNameWithoutExtension(p));
   static void UeberwacheTempOrdner() {
     string tempDir = Path.GetTempPath();
@@ -850,7 +851,7 @@ internal static class Program {
   static IntPtr FindeTopFensterMitSystemButtons(IntPtr s) { IntPtr c = s; for (int i = 0; i < 20 && c != IntPtr.Zero; i++) { int st = GetWindowLong(c, -16); if ((st & 0x00C00000) == 0x00C00000 && (st & 0x00080000) != 0 && (st & 0x00030000) != 0) return c; c = GetAncestor(c, 1); } return GetAncestor(s, 2); }
   static void UeberwachePdcKlicks() { _mouseHookProc = (n, w, l) => { if (n >= 0 && w == (IntPtr)0x0202) { var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(l); IntPtr h = WindowFromPoint(info.pt); if (h != IntPtr.Zero) { GetWindowThreadProcessId(h, out uint pid); try { using var p = Process.GetProcessById((int)pid); if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase)) { IntPtr top = FindeTopFensterMitSystemButtons(h); if (top != IntPtr.Zero) _vorschauHwnd = top; } } catch { } } } return CallNextHookEx(IntPtr.Zero, n, w, l); }; SetWindowsHookEx(14, _mouseHookProc, GetModuleHandle(null), 0); Application.Run(); }
   public static void SendeMailUeberOutlook(string an, string betreff, string body, string anhangPfad) { Type? t = Type.GetTypeFromProgID("Outlook.Application"); if (t == null) throw new InvalidOperationException("Microsoft Outlook ist nicht installiert."); dynamic app = Activator.CreateInstance(t)!; dynamic mail = app.CreateItem(0); mail.To = an; mail.Subject = betreff; mail.Body = body; if (!string.IsNullOrWhiteSpace(anhangPfad) && File.Exists(anhangPfad)) mail.Attachments.Add(anhangPfad); mail.Send(); }
-  static string ErmittleSperre(string pfad) { if (!File.Exists(pfad)) return ""; try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return ""; } catch { } var tr = new List<string>(); string sys = SystemHandlePruefer.FindeProzesseMitOffenerDatei(pfad); if (!string.IsNullOrWhiteSpace(sys)) tr.Add(sys); string rm = ErmittleProzessViaRestartManager(pfad); if (!string.IsNullOrWhiteSpace(rm)) tr.Add(rm); return tr.Count > 0 ? string.Join(", ", tr.SelectMany(x => x.Split(", ", StringSplitOptions.RemoveEmptyEntries)).Distinct(StringComparer.OrdinalIgnoreCase)) : "anderes Programm"; }
+  static string ErmittleSperre(string pfad) { if (!File.Exists(pfad)) return ""; try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.None); return ""; } catch { } var tr = new List<string>(); string sys = SystemHandlePruefer.FindeProzesseMitOffenerDatei(pfad); if (!string.IsNullOrWhiteSpace(sys)) tr.Add(sys); string rm = ErmittleProzessViaRestartManager(pfad); if (!string.IsNullOrWhiteSpace(rm)) tr.Add(rm); return tr.Count > 0 ? string.Join(", ", tr.SelectMany(x => x.Split(", ", StringSplitOptions.RemoveEmptyEntries)).Distinct(StringComparer.OrdinalIgnoreCase)) : "anderes Programm"; }
   static string ErmittleProzessViaRestartManager(string pfad) { if (RmStartSession(out uint s, 0, Guid.NewGuid().ToString("N")) != 0) return ""; try { if (RmRegisterResources(s, 1, [pfad], 0, IntPtr.Zero, 0, null) != 0) return ""; uint nd = 0, cnt = 0, rs = 0; if (RmGetList(s, out nd, ref cnt, null, ref rs) == 234 && nd > 0) { var inf = new RM_PROCESS_INFO[nd]; cnt = nd; if (RmGetList(s, out nd, ref cnt, inf, ref rs) == 0 && cnt > 0) return string.Join(", ", inf.Take((int)cnt).Select(i => i.strAppName?.Trim()).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase)); } } catch { } finally { RmEndSession(s); } return ""; }
 }
 === FILE: src\SystemHandlePruefer.cs ===
@@ -1149,7 +1150,7 @@ public class MailProxyDialog : Form
             {
                 string? dir = Path.GetDirectoryName(zielPfad);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                File.Copy(anhangPfad, zielPfad, true);
+                if (File.Exists(zielPfad)) File.SetAttributes(zielPfad, FileAttributes.Normal); File.Copy(anhangPfad, zielPfad, true); File.SetAttributes(zielPfad, FileAttributes.ReadOnly);
                 Program.SendeMailUeberOutlook(anMail.Trim(), _txtBetreff.Text.Trim(), _txtBody.Text, zielPfad);
                 WurdeGesendet = true; DialogResult = DialogResult.OK; Close();
             }
@@ -1206,7 +1207,7 @@ public static class XRechnungValidatorClient
         string stdout = await stdoutTask;
         string stderr = await stderrTask;
         string roh = string.IsNullOrWhiteSpace(stderr) ? stdout : $"{stdout}\n--- STDERR ---\n{stderr}";
-        try { File.WriteAllText(@"C:\MyProjects\Development\xrechnungen\xrechnung-helper\valid.log", $"ExitCode={proc.ExitCode}\r\n{roh}"); } catch { }
+        
         return WerteMustangAusgabeAus(stdout, stderr, proc.ExitCode);
     }
 
@@ -1241,7 +1242,7 @@ public static class XRechnungValidatorClient
 
     private static string ErmittleJavaPfad()
     {
-        string? javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
+        string lokalJava = Path.Combine(AppContext.BaseDirectory, "jre", "bin", "java.exe"); if (File.Exists(lokalJava)) return lokalJava; string? javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
         if (!string.IsNullOrWhiteSpace(javaHome))
         {
             string exe = Path.Combine(javaHome, "bin", "java.exe");
@@ -1327,9 +1328,9 @@ public static class XRechnungValidatorClient
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Version>0.2.0.0</Version>
-    <AssemblyVersion>0.2.0.0</AssemblyVersion>
-    <FileVersion>0.2.0.0</FileVersion>
+    <Version>1.0.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
     <OutputPath>bin\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <PublishDir>bin\publish\</PublishDir>
@@ -1346,5 +1347,6 @@ public static class XRechnungValidatorClient
   </ItemGroup>
   <ItemGroup>
     <Content Include="tools\Mustang-CLI.jar" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="mapi32\xrechnung_mapi32.dll" Link="xrechnung_mapi32.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
