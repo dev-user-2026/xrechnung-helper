@@ -1,0 +1,15 @@
+=== WORK.TXT - Projektstand xrechnung (Stand: 2026-12-11 10:31) ===
+
+AKTUELLER STAND:
+- App (xrechnung): GoBD-Schutz aktiv (existiert AR\<RgNr>.pdf, wird sofort FehlerDialog 'GoBD - Rechnung bereits versendet' angezeigt und abgebrochen; neue Dateien in AR erhalten dauerhaft FileAttributes.ReadOnly).
+- ValidierungsDialog: Footer waehrend Pruefung ausgeblendet, erscheint erst bei Fehler mit 'Schliessen'.
+- FehlerDialog: Text beim Oeffnen nicht vorab markiert (TabStop=false, Fokus auf OK), aber per Maus markierbar.
+- Setup (xrechnung-setup):
+  * Outlook 2007 Standalone + SP3 unter xrechnung-setup\outlook\ vorbereitet (inkl. config.xml mit Serial KGFVY-7733B-8WCK9-KTG64-BC7D8 und entpackten SP3-MSP-Updates).
+  * SetupEngine.cs prueft/installiert Outlook 2007 SP3, prueft/installiert lokalen Advantage Database Server (Serial 8130838, Validation NVPZN) oder Netzwerkpfad, installiert ADS-ODBC 32/64-Bit aus odbc\, richtet System-DSN 'remote_ads' (32/64-Bit) ein und prueft Outlook-E-Mail-Konto (oeffnet bei Bedarf mlcfg32.cpl).
+  * Setup-Build (build-setup.ps1) erst ausfuehren, wenn ausdruecklich angefordert!
+
+NAECHSTE SCHRITTE:
+1. In SetupEngine.cs Netzlaufwerk-zu-UNC-Aufloesung (WNetGetConnection, z. B. P:\... -> \\Server\...) fuer PDCWin.exe und pdc.add ergaenzen.
+2. ADS-ODBC-Installer (adsodbc32.exe, adsodbc64.exe) in xrechnung-setup\odbc\ und ADS-Server-Installer in xrechnung-setup\ads-server\ ablegen.
+3. Setup bauen (build-setup.ps1) und auf Client-PC testen.
