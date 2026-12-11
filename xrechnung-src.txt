@@ -824,7 +824,7 @@ internal static class Program {
       string zielName = string.IsNullOrWhiteSpace(saubereRgNr) ? Path.GetFileName(pfad) : $"{saubereRgNr}.pdf";
       string zielDatei = Path.Combine((!string.IsNullOrWhiteSpace(_pdfAusgabeOrdner) ? _pdfAusgabeOrdner.TrimEnd('\\') : @"C:\scan"), $"{dbR.RechnungsDatum:yyyy}", $"{dbR.RechnungsDatum:MM}", "AR", zielName);
       bool weiter = true;
-      if (File.Exists(zielDatei)) AufUiThread(() => { using var u = new UeberschreibenDialog(zielDatei, ErmittleSperre); if (ZeigeUeberPdc(u) != DialogResult.OK || !u.SollUeberschreiben) { Log("Abbruch bei Ueberschreiben."); weiter = false; } });
+      if (File.Exists(zielDatei)) { Log($"GoBD-Sperre: {zielDatei}"); AufUiThread(() => { using var f = new FehlerDialog("GoBD – Rechnung bereits versendet", [new FehlerEintrag("GoBD-Schutz", $"Die Rechnung '{dbR.RechnungsNummer}' wurde bereits erstellt und versendet.\n\nEin Überschreiben oder Ändern ist aus GoBD-Gründen (Unveränderbarkeit) nicht zulässig.\n\nDatei: {zielDatei}")]); ZeigeUeberPdc(f); }); return; }
       if (!weiter) return;
       byte[] xmlBytes = PdfRechnungsService.ErzeugeXRechnungBytes(dbR, pdfDaten);
       string versandDir = Path.Combine(tempDir, "xr_versand"); Directory.CreateDirectory(versandDir); fertigPdf = Path.Combine(versandDir, zielName);
