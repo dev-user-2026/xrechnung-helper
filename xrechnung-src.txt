@@ -1150,7 +1150,7 @@ public class MailProxyDialog : Form
             {
                 string? dir = Path.GetDirectoryName(zielPfad);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-                if (File.Exists(zielPfad)) File.SetAttributes(zielPfad, FileAttributes.Normal); File.Copy(anhangPfad, zielPfad, true); File.SetAttributes(zielPfad, FileAttributes.ReadOnly);
+                if (File.Exists(zielPfad)) throw new IOException($"GoBD-Schutz: Die Rechnung '{Path.GetFileName(zielPfad)}' existiert bereits im AR-Ordner und darf nicht überschrieben werden."); File.Copy(anhangPfad, zielPfad, false); File.SetAttributes(zielPfad, FileAttributes.ReadOnly);
                 Program.SendeMailUeberOutlook(anMail.Trim(), _txtBetreff.Text.Trim(), _txtBody.Text, zielPfad);
                 WurdeGesendet = true; DialogResult = DialogResult.OK; Close();
             }

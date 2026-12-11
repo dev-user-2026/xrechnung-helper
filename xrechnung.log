@@ -759,3 +759,14 @@ File name: 'C:\Users\Developer\AppData\Local\Temp\Rechnung 26-00150.pdf'
 [2026-12-10 10:04:15] E-Mail gesendet.
 [2026-12-10 10:06:23] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
 [2026-12-10 10:07:30] Abbruch im Mail-Dialog.
+[2026-12-10 10:07:47] === xrechnung v0.2.0.0 gestartet ===
+[2026-12-10 10:07:47] MAPI-Proxy Hinweis: Requested registry access is not allowed.
+[2026-12-10 10:07:47] Temp-Watcher aktiv (##-#####.pdf): C:\Users\Developer\AppData\Local\Temp\
+[2026-12-10 10:57:21] Verarbeite Rechnung '26-00151' aus 'Rechnung 26-00151.pdf'.
+[2026-12-10 10:57:42] Abbruch im Mail-Dialog.
+[2026-12-10 18:19:03] Verarbeite Rechnung '26-00149' aus 'Rechnung 26-00149.pdf'.
+[2026-12-10 18:19:03] Validierungsfehler (1) -> Zeige FehlerDialog.
+[2026-12-10 18:20:49] Verarbeite Rechnung '26-00149' aus 'Rechnung 26-00149.pdf'.
+[2026-12-10 18:21:28] E-Mail gesendet.
+[2026-12-10 18:22:21] Verarbeite Rechnung '26-00149' aus 'Rechnung 26-00149.pdf'.
+[2026-12-10 18:22:57] E-Mail gesendet.
