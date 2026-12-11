@@ -987,14 +987,14 @@ public class FehlerDialog : Form
         var rahmen = new Panel { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, BackColor = Color.White };
         var header = new Panel { Dock = DockStyle.Top, Height = 44, BackColor = Color.FromArgb(198, 40, 40) };
         header.Controls.Add(new Label { Text = titel, ForeColor = Color.White, Font = new Font("Segoe UI", 10.5f, FontStyle.Bold), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(14, 0, 14, 0) });
-        var box = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Color.FromArgb(255, 245, 245), ForeColor = Color.FromArgb(140, 20, 20), Font = new Font("Segoe UI", 9.5f), Dock = DockStyle.Fill, Text = string.Join(Environment.NewLine + Environment.NewLine, fehler.Select(f => $"[{f.Quelle}] {f.Meldung}")) };
+        var box = new TextBox { Multiline = true, ReadOnly = true, TabStop = false, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = Color.FromArgb(255, 245, 245), ForeColor = Color.FromArgb(140, 20, 20), Font = new Font("Segoe UI", 9.5f), Dock = DockStyle.Fill, Text = string.Join(Environment.NewLine + Environment.NewLine, fehler.Select(f => $"[{f.Quelle}] {f.Meldung}")) };
         var pnlBody = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
         pnlBody.Controls.Add(box);
         var footer = new Panel { Dock = DockStyle.Bottom, Height = 52, BackColor = Color.FromArgb(245, 247, 250) };
         var btnOk = new Button { Text = "OK", Width = 100, Height = 32, Left = 480, Top = 10, DialogResult = DialogResult.OK };
         footer.Controls.Add(btnOk);
         rahmen.Controls.AddRange([pnlBody, footer, header]);
-        Controls.Add(rahmen); AcceptButton = btnOk; CancelButton = btnOk;
+        Controls.Add(rahmen); AcceptButton = btnOk; CancelButton = btnOk; Shown += (_, _) => { box.SelectionLength = 0; btnOk.Focus(); };
     }
 }
 

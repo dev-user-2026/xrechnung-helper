@@ -777,3 +777,8 @@ File name: 'C:\Users\Developer\AppData\Local\Temp\Rechnung 26-00150.pdf'
 [2026-12-11 10:21:34] Abbruch bei Ueberschreiben.
 [2026-12-11 10:21:38] Verarbeite Rechnung '26-00149' aus 'Rechnung 26-00149.pdf'.
 [2026-12-11 10:22:11] Abbruch im Mail-Dialog.
+[2026-12-11 10:23:22] === xrechnung v0.2.0.0 gestartet ===
+[2026-12-11 10:23:22] MAPI-Proxy Hinweis: Requested registry access is not allowed.
+[2026-12-11 10:23:22] Temp-Watcher aktiv (##-#####.pdf): C:\Users\Developer\AppData\Local\Temp\
+[2026-12-11 10:23:29] Verarbeite Rechnung '26-00149' aus 'Rechnung 26-00149.pdf'.
+[2026-12-11 10:23:29] GoBD-Sperre: C:\scan\2026\07\AR\26-00149.pdf
