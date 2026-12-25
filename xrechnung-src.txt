@@ -146,6 +146,7 @@ public class DbRechnung
     public DateTime FaelligkeitsDatum { get; set; }
     public string KundenNummer { get; set; } = string.Empty;
     public string Referenz { get; set; } = string.Empty;
+    public string Kopftext { get; set; } = string.Empty;
     public string Waehrung { get; set; } = "EUR";
     public string KundenName { get; set; } = string.Empty;
     public string KundenEmail { get; set; } = string.Empty; public List<string> KundenEmails { get; set; } = [];
@@ -165,11 +166,18 @@ public class DbRechnung
     public string SellerUstId { get; set; } = string.Empty;
     public string SellerIban { get; set; } = string.Empty;
     public List<DbRechnungsPosition> Positionen { get; set; } = [];
+    public string OriginalRechnungsNummer { get; set; } = string.Empty;
+    public DbRechnung? OriginalRechnung { get; set; }
+    public bool HatNegativePositionen => Positionen.Any(p => p.GesamtNetto < 0m || p.Menge < 0m);
+    public bool HatPositivePositionen => Positionen.Any(p => p.GesamtNetto > 0m || (p.GesamtNetto == 0m && p.Menge > 0m && p.Einzelpreis > 0m));
+    public bool IstRechnungskorrektur => Positionen.Count > 0 && HatNegativePositionen && !HatPositivePositionen;
 }
 
 public class DbRechnungsPosition
 {
     public string PositionsNr { get; set; } = string.Empty;
+    public string KalkNr { get; set; } = string.Empty;
+    public string ProdNr { get; set; } = string.Empty;
     public string ArtikelNr { get; set; } = string.Empty;
     public string Beschreibung { get; set; } = string.Empty;
     public decimal Menge { get; set; }
@@ -182,11 +190,14 @@ public class DbRechnungsPosition
 using System.Data;
 using System.Data.Odbc;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace xrechnung;
 
 public class PdC54AdsRepository(string connStr)
 {
+    private static readonly Regex _origRgRe = new(@"\b(\d{2}-\d{5})\b", RegexOptions.Compiled);
+
     private static string Str(IDataRecord r, string col) =>
         Enumerable.Range(0, r.FieldCount).Any(i => r.GetName(i).Equals(col, StringComparison.OrdinalIgnoreCase))
             ? r[col]?.ToString()?.Trim() ?? "" : "";
@@ -202,19 +213,13 @@ public class PdC54AdsRepository(string connStr)
         raw.Split([';', ',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
            .FirstOrDefault(e => e.Contains('@') && e.Contains('.')) ?? "";
 
-    public DbRechnung? LadeRechnung(string rechnungsNummer)
+    public DbRechnung? LadeRechnung(string rechnungsNummer, bool ladeOriginal = true)
     {
         using var conn = new OdbcConnection(connStr);
         conn.Open();
-
         using var cmdKopf = conn.CreateCommand();
-        cmdKopf.CommandText = @"
-            SELECT TOP 1 f.*, b.BT_TEKST, b.BT_DAGEN
-            FROM FACTUUR f
-            LEFT JOIN BT_COND b ON f.FC_BETCON = b.BT_ID
-            WHERE f.FC_NR = ?";
+        cmdKopf.CommandText = "SELECT TOP 1 f.*, b.BT_TEKST, b.BT_DAGEN FROM FACTUUR f LEFT JOIN BT_COND b ON f.FC_BETCON = b.BT_ID WHERE f.FC_NR = ?";
         cmdKopf.Parameters.Add(new OdbcParameter("@p1", OdbcType.VarChar) { Value = rechnungsNummer });
-
         DbRechnung rechnung;
         string debNr = "";
         using (var r = cmdKopf.ExecuteReader())
@@ -223,31 +228,16 @@ public class PdC54AdsRepository(string connStr)
             var reDat = r["FC_DATUM"] is DBNull ? DateTime.Today : Convert.ToDateTime(r["FC_DATUM"]);
             int tage = (int)Dec(r, "BT_DAGEN", 30m);
             debNr = Str(r, "FC_DEBNR");
-
             rechnung = new DbRechnung
             {
-                RechnungsNummer = Str(r, "FC_NR"),
-                RechnungsDatum = reDat,
-                FaelligkeitsDatum = reDat.AddDays(tage > 0 ? tage : 30),
-                KundenNummer = Str(r, "FC_KLANT"),
-                Referenz = Str(r, "FC_REF"),
-                Waehrung = Str(r, "FC_VALUTA") is { Length: > 0 } w ? w : "EUR",
-                KundenName = Str(r, "FC_NAAM"),
-                Strasse = Str(r, "FC_ADRES"),
-                Plz = Str(r, "FC_CODE"),
-                Ort = Str(r, "FC_PLAATS"),
-                Land = Str(r, "FC_LAND") is { Length: > 0 } l ? l : "DE",
-                UstId = Str(r, "FC_BTID"),
-                Zahlungsbedingung = Str(r, "BT_TEKST"),
-                SellerName = "erokon GmbH",
-                SellerStrasse = "Eugen-Gerstenmaier-Str. 7",
-                SellerPlz = "32339",
-                SellerOrt = "Espelkamp",
-                SellerLand = "DE",
-                SellerUstId = "DE125751009",
-                SellerIban = "DE17492400960603348400",
-                SellerEmail = "kontakt@erokongmbh.info",
-                SellerPhone = "0 57 72 / 48 68 698"
+                RechnungsNummer = Str(r, "FC_NR"), RechnungsDatum = reDat, FaelligkeitsDatum = reDat.AddDays(tage > 0 ? tage : 30),
+                KundenNummer = Str(r, "FC_KLANT"), Referenz = Str(r, "FC_REF"), Kopftext = Str(r, "FC_TEKST"),
+                Waehrung = Str(r, "FC_VALUTA") is { Length: > 0 } w ? w : "EUR", KundenName = Str(r, "FC_NAAM"),
+                Strasse = Str(r, "FC_ADRES"), Plz = Str(r, "FC_CODE"), Ort = Str(r, "FC_PLAATS"),
+                Land = Str(r, "FC_LAND") is { Length: > 0 } l ? l : "DE", UstId = Str(r, "FC_BTID"), Zahlungsbedingung = Str(r, "BT_TEKST"),
+                SellerName = "erokon GmbH", SellerStrasse = "Eugen-Gerstenmaier-Str. 7", SellerPlz = "32339", SellerOrt = "Espelkamp",
+                SellerLand = "DE", SellerUstId = "DE125751009", SellerIban = "DE17492400960603348400",
+                SellerEmail = "kontakt@erokongmbh.info", SellerPhone = "0 57 72 / 48 68 698"
             };
         }
         var alleEmails = new List<string>();
@@ -308,14 +298,19 @@ public class PdC54AdsRepository(string connStr)
         {
             rechnung.Positionen.Add(new DbRechnungsPosition
             {
-                PositionsNr = Str(rp, "FR_POS"),
-                ArtikelNr = Str(rp, "FR_ARTNR"),
-                Beschreibung = Str(rp, "FR_OMSCH"),
-                Menge = Dec(rp, "FR_LEVER", 1m),
-                Einzelpreis = Dec(rp, "FR_PRIJS", 0m),
-                GesamtNetto = Dec(rp, "FR_REGPRIJS", 0m),
-                MwstProzent = Dec(rp, "FR_BTWPER", 19m)
+                PositionsNr = Str(rp, "FR_POS"), KalkNr = Str(rp, "FR_KALKNR"), ProdNr = Str(rp, "FR_PRODNR"),
+                ArtikelNr = Str(rp, "FR_ARTNR"), Beschreibung = Str(rp, "FR_OMSCH"),
+                Menge = Dec(rp, "FR_LEVER", 1m), Einzelpreis = Dec(rp, "FR_PRIJS", 0m),
+                GesamtNetto = Dec(rp, "FR_REGPRIJS", 0m), MwstProzent = Dec(rp, "FR_BTWPER", 19m)
             });
+        }
+
+        var mOrig = _origRgRe.Match(rechnung.Kopftext);
+        if (mOrig.Success)
+        {
+            rechnung.OriginalRechnungsNummer = mOrig.Groups[1].Value;
+            if (ladeOriginal && !rechnung.OriginalRechnungsNummer.Equals(rechnung.RechnungsNummer, StringComparison.OrdinalIgnoreCase))
+                rechnung.OriginalRechnung = LadeRechnung(rechnung.OriginalRechnungsNummer, ladeOriginal: false);
         }
         return rechnung;
     }
@@ -638,6 +633,12 @@ namespace xrechnung;
 
 public static partial class PdfRechnungsService
 {
+    private static readonly Regex _reNrRe = new(@"(?:Rechnungsnummer|Rechnung-Nr\.?|Rechnungs-Nr\.?|Rechnung\s*Nr\.?|Rechnungskorrektur-Nr\.?|Korrekturrechnung-Nr\.?)\s*[:\-]?\s*([A-Z0-9\-\/]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex _sumBlockRe = new(@"Nettobetrag.*?Mwst.*?Gesamtbetrag\s*\S*\s*(\-?[0-9\.]+,[0-9]{2})\s+(\-?[0-9\.]+,[0-9]{2})\s+(\-?[0-9\.]+,[0-9]{2})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex _nettoRe = new(@"(?:Nettobetrag|Summe\s+Netto|Netto)\s*[:\-]?\s*(\-?[0-9\.]+,[0-9]{2})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex _mwstRe = new(@"(?:MwSt\.?|USt\.?|Mehrwertsteuer|Umsatzsteuer)\s*(?:19\s*%|7\s*%|0\s*%)?\s*[:\-]?\s*(\-?[0-9\.]+,[0-9]{2})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex _bruttoRe = new(@"(?:Bruttobetrag|Gesamtbetrag|Rechnungsbetrag|Endbetrag)\s*[:\-]?\s*(\-?[0-9\.]+,[0-9]{2})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     public static PdfRechnungsDaten ExtrahierePdfMerkmale(string pdfPfad)
     {
         var sb = new StringBuilder();
@@ -646,12 +647,9 @@ public static partial class PdfRechnungsService
             foreach (var page in doc.Pages) { ExtrahiereTextAusContent(ContentReader.ReadContent(page), sb); sb.AppendLine(); }
         }
         string text = sb.ToString();
-
-        var reMatch = ReNrRegex().Match(text);
+        var reMatch = _reNrRe.Match(text);
         decimal? netto = null, mwst = null, brutto = null;
-
-        // Tabellen-Summenblock (Nettobetrag  zzgl. 19% Mwst  Gesamtbetrag  -> 845,00 160,55 1.005,55)
-        var sumBlock = SummenBlockRegex().Match(text);
+        var sumBlock = _sumBlockRe.Match(text);
         if (sumBlock.Success)
         {
             netto = ParseBetragStr(sumBlock.Groups[1].Value);
@@ -660,18 +658,14 @@ public static partial class PdfRechnungsService
         }
         else
         {
-            netto = ParseBetrag(NettoRegex().Match(text));
-            mwst = ParseBetrag(MwstRegex().Match(text));
-            brutto = ParseBetrag(BruttoRegex().Match(text));
+            netto = ParseBetrag(_nettoRe.Match(text));
+            mwst = ParseBetrag(_mwstRe.Match(text));
+            brutto = ParseBetrag(_bruttoRe.Match(text));
         }
-
         return new PdfRechnungsDaten
         {
-            GesamtText = text,
-            RechnungsNummer = reMatch.Success ? reMatch.Groups[1].Value.Trim() : null,
-            NettoBetrag = netto,
-            MwstBetrag = mwst,
-            BruttoBetrag = brutto
+            GesamtText = text, RechnungsNummer = reMatch.Success ? reMatch.Groups[1].Value.Trim() : null,
+            NettoBetrag = netto, MwstBetrag = mwst, BruttoBetrag = brutto
         };
     }
 
@@ -684,7 +678,6 @@ public static partial class PdfRechnungsService
 
     private static decimal? ParseBetrag(Match m) => m.Success ? ParseBetragStr(m.Groups[1].Value) : null;
     private static decimal? ParseBetragStr(string raw) => decimal.TryParse(raw.Trim().Replace(".", "").Replace(" ", "").Replace(",", "."), NumberStyles.Any, CultureInfo.InvariantCulture, out decimal val) ? val : null;
-
     public static List<string> ValidierePdfGegenDb(PdfRechnungsDaten pdf, DbRechnung db)
     {
         var fehler = new List<string>();
@@ -694,6 +687,65 @@ public static partial class PdfRechnungsService
             fehler.Add($"Beim Kunden '{db.KundenName}' ({db.KundenNummer}) ist beim Ansprechpartner 'Rechnungen' keine gültige E-Mail-Adresse hinterlegt. Bitte tragen Sie diese im Kundenstamm nach.");
 
         if (db.Positionen.Count == 0) { fehler.Add("Keine Rechnungspositionen (FACREGEL) in der Datenbank gefunden."); return fehler; }
+
+        bool hatPos = db.HatPositivePositionen, hatNeg = db.HatNegativePositionen;
+        bool pdfIstKorrektur = pdf.GesamtText.Contains("Rechnungskorrektur", StringComparison.OrdinalIgnoreCase)
+            || pdf.GesamtText.Contains("Korrekturrechnung", StringComparison.OrdinalIgnoreCase);
+
+        if (hatPos && hatNeg)
+            fehler.Add("Mischpositionen unzulässig: Eine Rechnungskorrektur darf keine positiven Positionen enthalten. Für neue Preise und Mengen muss eine neue Rechnung erfasst werden.");
+        else if (hatPos && pdfIstKorrektur)
+            fehler.Add("Falsche Dokumentvorlage: Alle Positionen sind positiv, aber im PDF wurde die Vorlage 'Rechnungskorrektur' verwendet. Bitte als normale Rechnung drucken.");
+        else if (hatNeg && !hatPos && !pdfIstKorrektur)
+            fehler.Add("Falsche Dokumentvorlage: Alle Positionen sind negativ, aber im PDF wurde nicht die Vorlage 'Rechnungskorrektur' verwendet. Bitte mit der Vorlage 'Rechnungskorrektur' drucken.");
+
+        if (hatNeg)
+        {
+            if (string.IsNullOrWhiteSpace(db.OriginalRechnungsNummer))
+                fehler.Add("Bei einer Rechnungskorrektur muss im Feld FC_TEKST die Original-Rechnungsnummer (xx-xxxxx) angegeben werden.");
+            else if (db.OriginalRechnung == null)
+                fehler.Add($"Die in FC_TEKST angegebene Originalrechnung '{db.OriginalRechnungsNummer}' wurde nicht in PdC gefunden.");
+            else if (db.OriginalRechnung.IstRechnungskorrektur)
+                fehler.Add($"Die referenzierte Rechnung '{db.OriginalRechnungsNummer}' ist selbst eine Rechnungskorrektur und keine gültige Originalrechnung.");
+            else
+            {
+                var origVerfuegbar = db.OriginalRechnung.Positionen.ToList();
+                foreach (var pos in db.Positionen)
+                {
+                    if (pos.GesamtNetto > 0m || pos.Menge > 0m)
+                    {
+                        fehler.Add($"Position {pos.PositionsNr}: Positive Positionen sind in einer Rechnungskorrektur unzulässig. Für neue Preise und Mengen muss eine neue Rechnung erfasst werden.");
+                        continue;
+                    }
+                    if (string.IsNullOrWhiteSpace(pos.KalkNr) || string.IsNullOrWhiteSpace(pos.ProdNr))
+                    {
+                        fehler.Add($"Position {pos.PositionsNr}: Kalkulationsnummer (FR_KALKNR) und Produktnummer (FR_PRODNR) der Originalrechnung müssen verknüpft sein.");
+                        continue;
+                    }
+                    var match = origVerfuegbar.FirstOrDefault(o =>
+                        o.KalkNr.Equals(pos.KalkNr, StringComparison.OrdinalIgnoreCase) &&
+                        o.ProdNr.Equals(pos.ProdNr, StringComparison.OrdinalIgnoreCase) &&
+                        Math.Abs(o.Menge + pos.Menge) <= 0.0001m);
+                    match ??= origVerfuegbar.FirstOrDefault(o =>
+                        o.KalkNr.Equals(pos.KalkNr, StringComparison.OrdinalIgnoreCase) &&
+                        o.ProdNr.Equals(pos.ProdNr, StringComparison.OrdinalIgnoreCase));
+
+                    if (match == null)
+                    {
+                        fehler.Add($"Position {pos.PositionsNr} (KalkNr '{pos.KalkNr}', ProdNr '{pos.ProdNr}'): Keine passende verknüpfte Position in der Originalrechnung '{db.OriginalRechnungsNummer}' gefunden.");
+                        continue;
+                    }
+                    origVerfuegbar.Remove(match);
+
+                    if (Math.Abs(Math.Abs(pos.Einzelpreis) - Math.Abs(match.Einzelpreis)) > 0.005m)
+                        fehler.Add($"Position {pos.PositionsNr} (KalkNr '{pos.KalkNr}', ProdNr '{pos.ProdNr}'): Differenzpreise sind unzulässig (Korrektur = {pos.Einzelpreis:N2} EUR, Original = {match.Einzelpreis:N2} EUR). Für neue Preise und Mengen muss eine neue Rechnung erfasst werden.");
+
+                    if (Math.Abs(pos.Menge + match.Menge) > 0.0001m || Math.Abs(pos.GesamtNetto + match.GesamtNetto) > 0.02m)
+                        fehler.Add($"Position {pos.PositionsNr} (KalkNr '{pos.KalkNr}', ProdNr '{pos.ProdNr}'): Es müssen ganze Positionen umgekehrt werden (Korrektur Menge {pos.Menge:0.####} / {pos.GesamtNetto:N2} EUR vs. Original Menge {match.Menge:0.####} / {match.GesamtNetto:N2} EUR). Für neue Preise und Mengen muss eine neue Rechnung erfasst werden.");
+                }
+            }
+        }
+
         decimal dbNetto = Math.Round(db.Positionen.Sum(p => p.GesamtNetto), 2);
         decimal dbMwst = Math.Round(db.Positionen.Sum(p => p.GesamtNetto * (p.MwstProzent / 100m)), 2);
         decimal dbBrutto = Math.Round(dbNetto + dbMwst, 2);
@@ -703,12 +755,6 @@ public static partial class PdfRechnungsService
         if (pdf.BruttoBetrag is decimal pb && Math.Abs(pb - dbBrutto) > 0.02m) fehler.Add($"Bruttobetrag weicht ab: PDF = {pb:N2} EUR | DB = {dbBrutto:N2} EUR");
         return fehler;
     }
-
-    [GeneratedRegex(@"(?:Rechnungsnummer|Rechnung-Nr\.?|Rechnungs-Nr\.?|Rechnung\s*Nr\.?)\s*[:\-]?\s*([A-Z0-9\-\/]+)", RegexOptions.IgnoreCase)] private static partial Regex ReNrRegex();
-    [GeneratedRegex(@"Nettobetrag.*?Mwst.*?Gesamtbetrag\s*\S*\s*([0-9\.]+,[0-9]{2})\s+([0-9\.]+,[0-9]{2})\s+([0-9\.]+,[0-9]{2})", RegexOptions.IgnoreCase)] private static partial Regex SummenBlockRegex();
-    [GeneratedRegex(@"(?:Nettobetrag|Summe\s+Netto|Netto)\s*[:\-]?\s*([0-9\.]+,[0-9]{2})", RegexOptions.IgnoreCase)] private static partial Regex NettoRegex();
-    [GeneratedRegex(@"(?:MwSt\.?|USt\.?|Mehrwertsteuer|Umsatzsteuer)\s*(?:19\s*%|7\s*%|0\s*%)?\s*[:\-]?\s*([0-9\.]+,[0-9]{2})", RegexOptions.IgnoreCase)] private static partial Regex MwstRegex();
-    [GeneratedRegex(@"(?:Bruttobetrag|Gesamtbetrag|Rechnungsbetrag|Endbetrag)\s*[:\-]?\s*([0-9\.]+,[0-9]{2})", RegexOptions.IgnoreCase)] private static partial Regex BruttoRegex();
 }
 === FILE: src\PdfRechnungsService.Xml.cs ===
 using System.Globalization; using System.Security; using System.Text; using System.Text.RegularExpressions;
@@ -746,7 +792,8 @@ public static partial class PdfRechnungsService {
     sb.AppendLine($"<ram:ApplicableHeaderTradeSettlement><ram:InvoiceCurrencyCode>{Esc(cur)}</ram:InvoiceCurrencyCode><ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>58</ram:TypeCode><ram:PayeePartyCreditorFinancialAccount><ram:IBANID>{Esc(sIb)}</ram:IBANID></ram:PayeePartyCreditorFinancialAccount></ram:SpecifiedTradeSettlementPaymentMeans>");
     foreach(var g in grp)sb.AppendLine($"<ram:ApplicableTradeTax><ram:CalculatedAmount>{g.T.ToString("0.00",inv)}</ram:CalculatedAmount><ram:TypeCode>VAT</ram:TypeCode><ram:BasisAmount>{g.B.ToString("0.00",inv)}</ram:BasisAmount><ram:CategoryCode>{g.Cat}</ram:CategoryCode><ram:RateApplicablePercent>{g.Pct.ToString("0.00",inv)}</ram:RateApplicablePercent></ram:ApplicableTradeTax>");
     string pt=string.IsNullOrWhiteSpace(db.Zahlungsbedingung)?"":$"<ram:Description>{Esc(db.Zahlungsbedingung)}</ram:Description>";
-    sb.AppendLine($"<ram:SpecifiedTradePaymentTerms>{pt}<ram:DueDateDateTime><udt:DateTimeString format=\"102\">{db.FaelligkeitsDatum:yyyyMMdd}</udt:DateTimeString></ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms>");
+    string refDoc=(db.IstRechnungskorrektur&&!string.IsNullOrWhiteSpace(db.OriginalRechnungsNummer))?$"<ram:InvoiceReferencedDocument><ram:IssuerAssignedID>{Esc(db.OriginalRechnungsNummer)}</ram:IssuerAssignedID></ram:InvoiceReferencedDocument>":"";
+    sb.AppendLine($"<ram:SpecifiedTradePaymentTerms>{pt}<ram:DueDateDateTime><udt:DateTimeString format=\"102\">{db.FaelligkeitsDatum:yyyyMMdd}</udt:DateTimeString></ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms>{refDoc}");
     sb.AppendLine($"<ram:SpecifiedTradeSettlementHeaderMonetarySummation><ram:LineTotalAmount>{net.ToString("0.00",inv)}</ram:LineTotalAmount><ram:TaxBasisTotalAmount>{net.ToString("0.00",inv)}</ram:TaxBasisTotalAmount><ram:TaxTotalAmount currencyID=\"{Esc(cur)}\">{tax.ToString("0.00",inv)}</ram:TaxTotalAmount><ram:GrandTotalAmount>{grs.ToString("0.00",inv)}</ram:GrandTotalAmount><ram:DuePayableAmount>{grs.ToString("0.00",inv)}</ram:DuePayableAmount></ram:SpecifiedTradeSettlementHeaderMonetarySummation></ram:ApplicableHeaderTradeSettlement></rsm:SupplyChainTradeTransaction></rsm:CrossIndustryInvoice>");
     return Encoding.UTF8.GetBytes(sb.ToString()); } }
 === FILE: src\Program.cs ===
