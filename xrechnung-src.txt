@@ -668,7 +668,6 @@ public static partial class PdfRechnungsService
             NettoBetrag = netto, MwstBetrag = mwst, BruttoBetrag = brutto
         };
     }
-
     private static void ExtrahiereTextAusContent(CObject obj, StringBuilder sb)
     {
         if (obj is COperator op && op.OpCode.Name is "Tj" or "TJ") { foreach (var o in op.Operands) ExtrahiereTextAusContent(o, sb); sb.Append(' '); }
@@ -678,71 +677,59 @@ public static partial class PdfRechnungsService
 
     private static decimal? ParseBetrag(Match m) => m.Success ? ParseBetragStr(m.Groups[1].Value) : null;
     private static decimal? ParseBetragStr(string raw) => decimal.TryParse(raw.Trim().Replace(".", "").Replace(" ", "").Replace(",", "."), NumberStyles.Any, CultureInfo.InvariantCulture, out decimal val) ? val : null;
+
     public static List<string> ValidierePdfGegenDb(PdfRechnungsDaten pdf, DbRechnung db)
     {
-        var fehler = new List<string>();
         if (string.IsNullOrWhiteSpace(db.KundenEmail))
-            fehler.Add($"Beim Kunden '{db.KundenName}' ({db.KundenNummer}) fehlt in PdC der Ansprechpartner mit dem Nachnamen 'Rechnungen'. Bitte legen Sie diesen Ansprechpartner inkl. E-Mail-Adresse im Kundenstamm an.");
-        else if (db.KundenEmail == "FEHLENDE_EMAIL")
-            fehler.Add($"Beim Kunden '{db.KundenName}' ({db.KundenNummer}) ist beim Ansprechpartner 'Rechnungen' keine gültige E-Mail-Adresse hinterlegt. Bitte tragen Sie diese im Kundenstamm nach.");
-
-        if (db.Positionen.Count == 0) { fehler.Add("Keine Rechnungspositionen (FACREGEL) in der Datenbank gefunden."); return fehler; }
+            return [$"Beim Kunden '{db.KundenName}' ({db.KundenNummer}) fehlt in PdC der Ansprechpartner mit dem Nachnamen 'Rechnungen'. Bitte legen Sie diesen Ansprechpartner inkl. E-Mail-Adresse im Kundenstamm an."];
+        if (db.KundenEmail == "FEHLENDE_EMAIL")
+            return [$"Beim Kunden '{db.KundenName}' ({db.KundenNummer}) ist beim Ansprechpartner 'Rechnungen' keine gültige E-Mail-Adresse hinterlegt. Bitte tragen Sie diese im Kundenstamm nach."];
+        if (db.Positionen.Count == 0)
+            return ["Keine Rechnungspositionen (FACREGEL) in der Datenbank gefunden."];
 
         bool hatPos = db.HatPositivePositionen, hatNeg = db.HatNegativePositionen;
         bool pdfIstKorrektur = pdf.GesamtText.Contains("Rechnungskorrektur", StringComparison.OrdinalIgnoreCase)
             || pdf.GesamtText.Contains("Korrekturrechnung", StringComparison.OrdinalIgnoreCase);
 
         if (hatPos && hatNeg)
-            fehler.Add("Mischpositionen unzulässig: Eine Rechnungskorrektur darf keine positiven Positionen enthalten. Für neue Preise und Mengen muss eine neue Rechnung erfasst werden.");
-        else if (hatPos && pdfIstKorrektur)
-            fehler.Add("Falsche Dokumentvorlage: Alle Positionen sind positiv, aber im PDF wurde die Vorlage 'Rechnungskorrektur' verwendet. Bitte als normale Rechnung drucken.");
-        else if (hatNeg && !hatPos && !pdfIstKorrektur)
-            fehler.Add("Falsche Dokumentvorlage: Alle Positionen sind negativ, aber im PDF wurde nicht die Vorlage 'Rechnungskorrektur' verwendet. Bitte mit der Vorlage 'Rechnungskorrektur' drucken.");
-
+            return ["Mischpositionen unzulässig: Eine Rechnungskorrektur darf keine positiven Positionen enthalten. Für neue Preise und Mengen muss eine neue Rechnung erfasst werden."];
+        if (hatPos && pdfIstKorrektur)
+            return ["Falsche Dokumentvorlage: Alle Positionen sind positiv, aber im PDF wurde die Vorlage 'Rechnungskorrektur' verwendet. Bitte als normale Rechnung drucken."];
+        if (hatNeg && !hatPos && !pdfIstKorrektur)
+            return ["Falsche Dokumentvorlage: Alle Positionen sind negativ, aber im PDF wurde nicht die Vorlage 'Rechnungskorrektur' verwendet. Bitte mit der Vorlage 'Rechnungskorrektur' drucken."];
         if (hatNeg)
         {
             if (string.IsNullOrWhiteSpace(db.OriginalRechnungsNummer))
-                fehler.Add("Bei einer Rechnungskorrektur muss im Feld FC_TEKST die Original-Rechnungsnummer (xx-xxxxx) angegeben werden.");
-            else if (db.OriginalRechnung == null)
-                fehler.Add($"Die in FC_TEKST angegebene Originalrechnung '{db.OriginalRechnungsNummer}' wurde nicht in PdC gefunden.");
-            else if (db.OriginalRechnung.IstRechnungskorrektur)
-                fehler.Add($"Die referenzierte Rechnung '{db.OriginalRechnungsNummer}' ist selbst eine Rechnungskorrektur und keine gültige Originalrechnung.");
-            else
+                return ["Bei einer Rechnungskorrektur muss im Feld FC_TEKST die Original-Rechnungsnummer (xx-xxxxx) angegeben werden."];
+            if (db.OriginalRechnung == null)
+                return [$"Die in FC_TEKST angegebene Originalrechnung '{db.OriginalRechnungsNummer}' wurde nicht in PdC gefunden."];
+            if (db.OriginalRechnung.IstRechnungskorrektur)
+                return [$"Die referenzierte Rechnung '{db.OriginalRechnungsNummer}' ist selbst eine Rechnungskorrektur und keine gültige Originalrechnung."];
+
+            var origVerfuegbar = db.OriginalRechnung.Positionen.ToList();
+            foreach (var pos in db.Positionen)
             {
-                var origVerfuegbar = db.OriginalRechnung.Positionen.ToList();
-                foreach (var pos in db.Positionen)
-                {
-                    if (pos.GesamtNetto > 0m || pos.Menge > 0m)
-                    {
-                        fehler.Add($"Position {pos.PositionsNr}: Positive Positionen sind in einer Rechnungskorrektur unzulässig. Für neue Preise und Mengen muss eine neue Rechnung erfasst werden.");
-                        continue;
-                    }
-                    if (string.IsNullOrWhiteSpace(pos.KalkNr) || string.IsNullOrWhiteSpace(pos.ProdNr))
-                    {
-                        fehler.Add($"Position {pos.PositionsNr}: Kalkulationsnummer (FR_KALKNR) und Produktnummer (FR_PRODNR) der Originalrechnung müssen verknüpft sein.");
-                        continue;
-                    }
-                    var match = origVerfuegbar.FirstOrDefault(o =>
-                        o.KalkNr.Equals(pos.KalkNr, StringComparison.OrdinalIgnoreCase) &&
-                        o.ProdNr.Equals(pos.ProdNr, StringComparison.OrdinalIgnoreCase) &&
-                        Math.Abs(o.Menge + pos.Menge) <= 0.0001m);
-                    match ??= origVerfuegbar.FirstOrDefault(o =>
-                        o.KalkNr.Equals(pos.KalkNr, StringComparison.OrdinalIgnoreCase) &&
-                        o.ProdNr.Equals(pos.ProdNr, StringComparison.OrdinalIgnoreCase));
+                if (pos.GesamtNetto > 0m || pos.Menge > 0m)
+                    return [$"Position {pos.PositionsNr}: Positive Positionen sind in einer Rechnungskorrektur unzulässig. Für neue Preise und Mengen muss eine neue Rechnung erfasst werden."];
+                if (string.IsNullOrWhiteSpace(pos.KalkNr) || string.IsNullOrWhiteSpace(pos.ProdNr))
+                    return [$"Position {pos.PositionsNr}: Kalkulationsnummer (FR_KALKNR) und Produktnummer (FR_PRODNR) der Originalrechnung müssen verknüpft sein. Für neue Preise und Mengen muss eine neue Rechnung erfasst werden."];
 
-                    if (match == null)
-                    {
-                        fehler.Add($"Position {pos.PositionsNr} (KalkNr '{pos.KalkNr}', ProdNr '{pos.ProdNr}'): Keine passende verknüpfte Position in der Originalrechnung '{db.OriginalRechnungsNummer}' gefunden.");
-                        continue;
-                    }
-                    origVerfuegbar.Remove(match);
+                var match = origVerfuegbar.FirstOrDefault(o =>
+                    o.KalkNr.Equals(pos.KalkNr, StringComparison.OrdinalIgnoreCase) &&
+                    o.ProdNr.Equals(pos.ProdNr, StringComparison.OrdinalIgnoreCase) &&
+                    Math.Abs(o.Menge + pos.Menge) <= 0.0001m);
+                match ??= origVerfuegbar.FirstOrDefault(o =>
+                    o.KalkNr.Equals(pos.KalkNr, StringComparison.OrdinalIgnoreCase) &&
+                    o.ProdNr.Equals(pos.ProdNr, StringComparison.OrdinalIgnoreCase));
 
-                    if (Math.Abs(Math.Abs(pos.Einzelpreis) - Math.Abs(match.Einzelpreis)) > 0.005m)
-                        fehler.Add($"Position {pos.PositionsNr} (KalkNr '{pos.KalkNr}', ProdNr '{pos.ProdNr}'): Differenzpreise sind unzulässig (Korrektur = {pos.Einzelpreis:N2} EUR, Original = {match.Einzelpreis:N2} EUR). Für neue Preise und Mengen muss eine neue Rechnung erfasst werden.");
+                if (match == null)
+                    return [$"Position {pos.PositionsNr} (KalkNr '{pos.KalkNr}', ProdNr '{pos.ProdNr}'): Keine passende verknüpfte Position in der Originalrechnung '{db.OriginalRechnungsNummer}' gefunden."];
+                origVerfuegbar.Remove(match);
 
-                    if (Math.Abs(pos.Menge + match.Menge) > 0.0001m || Math.Abs(pos.GesamtNetto + match.GesamtNetto) > 0.02m)
-                        fehler.Add($"Position {pos.PositionsNr} (KalkNr '{pos.KalkNr}', ProdNr '{pos.ProdNr}'): Es müssen ganze Positionen umgekehrt werden (Korrektur Menge {pos.Menge:0.####} / {pos.GesamtNetto:N2} EUR vs. Original Menge {match.Menge:0.####} / {match.GesamtNetto:N2} EUR). Für neue Preise und Mengen muss eine neue Rechnung erfasst werden.");
-                }
+                if (Math.Abs(Math.Abs(pos.Einzelpreis) - Math.Abs(match.Einzelpreis)) > 0.005m)
+                    return [$"Position {pos.PositionsNr} (KalkNr '{pos.KalkNr}', ProdNr '{pos.ProdNr}'): Differenzpreise sind unzulässig (Korrektur = {pos.Einzelpreis:N2} EUR, Original = {match.Einzelpreis:N2} EUR). Für neue Preise und Mengen muss eine neue Rechnung erfasst werden."];
+                if (Math.Abs(pos.Menge + match.Menge) > 0.0001m || Math.Abs(pos.GesamtNetto + match.GesamtNetto) > 0.02m)
+                    return [$"Position {pos.PositionsNr} (KalkNr '{pos.KalkNr}', ProdNr '{pos.ProdNr}'): Es müssen ganze Positionen umgekehrt werden (Korrektur Menge {pos.Menge:0.####} / {pos.GesamtNetto:N2} EUR vs. Original Menge {match.Menge:0.####} / {match.GesamtNetto:N2} EUR). Für neue Preise und Mengen muss eine neue Rechnung erfasst werden."];
             }
         }
 
@@ -750,10 +737,10 @@ public static partial class PdfRechnungsService
         decimal dbMwst = Math.Round(db.Positionen.Sum(p => p.GesamtNetto * (p.MwstProzent / 100m)), 2);
         decimal dbBrutto = Math.Round(dbNetto + dbMwst, 2);
 
-        if (pdf.NettoBetrag is decimal pn && Math.Abs(pn - dbNetto) > 0.02m) fehler.Add($"Nettobetrag weicht ab: PDF = {pn:N2} EUR | DB = {dbNetto:N2} EUR");
-        if (pdf.MwstBetrag is decimal pm && Math.Abs(pm - dbMwst) > 0.02m) fehler.Add($"MwSt.-Betrag weicht ab: PDF = {pm:N2} EUR | DB = {dbMwst:N2} EUR");
-        if (pdf.BruttoBetrag is decimal pb && Math.Abs(pb - dbBrutto) > 0.02m) fehler.Add($"Bruttobetrag weicht ab: PDF = {pb:N2} EUR | DB = {dbBrutto:N2} EUR");
-        return fehler;
+        if (pdf.NettoBetrag is decimal pn && Math.Abs(pn - dbNetto) > 0.02m) return [$"Nettobetrag weicht ab: PDF = {pn:N2} EUR | DB = {dbNetto:N2} EUR"];
+        if (pdf.MwstBetrag is decimal pm && Math.Abs(pm - dbMwst) > 0.02m) return [$"MwSt.-Betrag weicht ab: PDF = {pm:N2} EUR | DB = {dbMwst:N2} EUR"];
+        if (pdf.BruttoBetrag is decimal pb && Math.Abs(pb - dbBrutto) > 0.02m) return [$"Bruttobetrag weicht ab: PDF = {pb:N2} EUR | DB = {dbBrutto:N2} EUR"];
+        return [];
     }
 }
 === FILE: src\PdfRechnungsService.Xml.cs ===
