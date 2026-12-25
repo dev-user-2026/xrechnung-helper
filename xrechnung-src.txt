@@ -633,7 +633,8 @@ namespace xrechnung;
 
 public static partial class PdfRechnungsService
 {
-    private static readonly Regex _reNrRe = new(@"(?:Rechnungsnummer|Rechnung-Nr\.?|Rechnungs-Nr\.?|Rechnung\s*Nr\.?|Rechnungskorrektur-Nr\.?|Korrekturrechnung-Nr\.?)\s*[:\-]?\s*([A-Z0-9\-\/]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex _reNrRe = new(@"(?:Rechnungsnummer|Rechnung[\s\-]*Nr\.?|Rechnungs[\s\-]*Nr\.?|Rechnungskorrektur[\s\-]*Nr\.?|Korrekturrechnung[\s\-]*Nr\.?|Gutschrift[\s\-]*Nr\.?)\s*[:\-]?\s*([A-Z0-9\-\/]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex _reNrFallbackRe = new(@"\b(\d{2}-\d{5})\b", RegexOptions.Compiled);
     private static readonly Regex _sumBlockRe = new(@"Nettobetrag.*?Mwst.*?Gesamtbetrag\s*\S*\s*(\-?[0-9\.]+,[0-9]{2})\s+(\-?[0-9\.]+,[0-9]{2})\s+(\-?[0-9\.]+,[0-9]{2})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex _nettoRe = new(@"(?:Nettobetrag|Summe\s+Netto|Netto)\s*[:\-]?\s*(\-?[0-9\.]+,[0-9]{2})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex _mwstRe = new(@"(?:MwSt\.?|USt\.?|Mehrwertsteuer|Umsatzsteuer)\s*(?:19\s*%|7\s*%|0\s*%)?\s*[:\-]?\s*(\-?[0-9\.]+,[0-9]{2})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -648,25 +649,13 @@ public static partial class PdfRechnungsService
         }
         string text = sb.ToString();
         var reMatch = _reNrRe.Match(text);
+        string? rgNr = reMatch.Success ? reMatch.Groups[1].Value.Trim() : null;
+        if (string.IsNullOrWhiteSpace(rgNr)) { var fb = _reNrFallbackRe.Match(text); if (fb.Success) rgNr = fb.Groups[1].Value.Trim(); }
         decimal? netto = null, mwst = null, brutto = null;
         var sumBlock = _sumBlockRe.Match(text);
-        if (sumBlock.Success)
-        {
-            netto = ParseBetragStr(sumBlock.Groups[1].Value);
-            mwst = ParseBetragStr(sumBlock.Groups[2].Value);
-            brutto = ParseBetragStr(sumBlock.Groups[3].Value);
-        }
-        else
-        {
-            netto = ParseBetrag(_nettoRe.Match(text));
-            mwst = ParseBetrag(_mwstRe.Match(text));
-            brutto = ParseBetrag(_bruttoRe.Match(text));
-        }
-        return new PdfRechnungsDaten
-        {
-            GesamtText = text, RechnungsNummer = reMatch.Success ? reMatch.Groups[1].Value.Trim() : null,
-            NettoBetrag = netto, MwstBetrag = mwst, BruttoBetrag = brutto
-        };
+        if (sumBlock.Success) { netto = ParseBetragStr(sumBlock.Groups[1].Value); mwst = ParseBetragStr(sumBlock.Groups[2].Value); brutto = ParseBetragStr(sumBlock.Groups[3].Value); }
+        else { netto = ParseBetrag(_nettoRe.Match(text)); mwst = ParseBetrag(_mwstRe.Match(text)); brutto = ParseBetrag(_bruttoRe.Match(text)); }
+        return new PdfRechnungsDaten { GesamtText = text, RechnungsNummer = rgNr, NettoBetrag = netto, MwstBetrag = mwst, BruttoBetrag = brutto };
     }
     private static void ExtrahiereTextAusContent(CObject obj, StringBuilder sb)
     {
@@ -792,11 +781,8 @@ internal static class Program {
   static readonly string _logPfad = ErmittleLogPfad();
   static SynchronizationContext? _uiCtx; static string _connStr = "DSN=remote_ads;", _pdfAusgabeOrdner = @"C:\scan", _pdcExePfad = @"C:\PDC\PDCWin.exe"; static IntPtr _vorschauHwnd;
   delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam); static LowLevelMouseProc? _mouseHookProc;
- 
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
-  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
-  
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
@@ -847,19 +833,20 @@ internal static class Program {
     try {
       string tempDir = Path.GetTempPath(); kopie = Path.Combine(tempDir, $"xr_work_{Guid.NewGuid():N}.pdf"); bool bereit = false;
       for (int i = 0; i < 60; i++) { try { using var fs = new FileStream(pfad, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); if (fs.Length > 1024) { using var dst = new FileStream(kopie, FileMode.Create, FileAccess.Write, FileShare.None); fs.CopyTo(dst); bereit = true; break; } } catch { } Thread.Sleep(25); }
-      if (!bereit) return;
-      PdfRechnungsDaten pdfDaten; try { pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie); } catch { return; }
-      if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer) || !_aktivRgNr.TryAdd(pdfDaten.RechnungsNummer, 0)) return;
+      if (!bereit) { Log($"PDF nicht lesbar: {pfad}"); return; }
+      PdfRechnungsDaten pdfDaten; try { pdfDaten = PdfRechnungsService.ExtrahierePdfMerkmale(kopie); } catch (Exception ex) { Log($"PDF-Lesefehler: {ex.Message}"); ZeigeFehler("Fehler beim Lesen der PDF", "PDF", ex.Message); return; }
+      if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) { var mFn = _rgRe.Match(Path.GetFileNameWithoutExtension(pfad)); if (mFn.Success) pdfDaten.RechnungsNummer = mFn.Value; }
+      if (string.IsNullOrWhiteSpace(pdfDaten.RechnungsNummer)) { Log("Keine Rechnungsnummer im PDF erkannt."); ZeigeFehler("Fehler beim Erzeugen der XRechnung", "PDF", "Im gedruckten PDF wurde keine Rechnungs- bzw. Rechnungskorrektur-Nummer (xx-xxxxx) gefunden."); return; }
+      if (!_aktivRgNr.TryAdd(pdfDaten.RechnungsNummer, 0)) return;
       rgNrLock = pdfDaten.RechnungsNummer; Log($"Verarbeite Rechnung '{pdfDaten.RechnungsNummer}' aus '{Path.GetFileName(pfad)}'.");
       var dbR = new PdC54AdsRepository(_connStr).LadeRechnung(pdfDaten.RechnungsNummer);
-      var fehler = dbR == null ? [new FehlerEintrag("Datenbank", $"Rechnung '{pdfDaten.RechnungsNummer}' wurde nicht in PdC gefunden.")] : PdfRechnungsService.ValidierePdfGegenDb(pdfDaten, dbR).Select(m => new FehlerEintrag("Abgleich", m)).ToList();
-      if (fehler.Count > 0 || dbR == null) { Log($"Validierungsfehler ({fehler.Count}) -> Zeige FehlerDialog."); AufUiThread(() => { using var f = new FehlerDialog("Fehler beim Erzeugen der XRechnung", fehler); ZeigeUeberPdc(f); }); return; }
+      if (dbR == null) { Log($"Rechnung '{pdfDaten.RechnungsNummer}' nicht in PdC."); ZeigeFehler("Fehler beim Erzeugen der XRechnung", "Datenbank", $"Rechnung '{pdfDaten.RechnungsNummer}' wurde nicht in PdC gefunden."); return; }
+      var fehler = PdfRechnungsService.ValidierePdfGegenDb(pdfDaten, dbR);
+      if (fehler.Count > 0) { Log($"Validierungsfehler: {fehler[0]}"); ZeigeFehler("Fehler beim Erzeugen der XRechnung", "Abgleich", fehler[0]); return; }
       string saubereRgNr = string.Concat(dbR.RechnungsNummer.Split(Path.GetInvalidFileNameChars())).Trim();
       string zielName = string.IsNullOrWhiteSpace(saubereRgNr) ? Path.GetFileName(pfad) : $"{saubereRgNr}.pdf";
       string zielDatei = Path.Combine((!string.IsNullOrWhiteSpace(_pdfAusgabeOrdner) ? _pdfAusgabeOrdner.TrimEnd('\\') : @"C:\scan"), $"{dbR.RechnungsDatum:yyyy}", $"{dbR.RechnungsDatum:MM}", "AR", zielName);
-      bool weiter = true;
-      if (File.Exists(zielDatei)) { Log($"GoBD-Sperre: {zielDatei}"); AufUiThread(() => { using var f = new FehlerDialog("GoBD – Rechnung bereits versendet", [new FehlerEintrag("GoBD-Schutz", $"Die Rechnung '{dbR.RechnungsNummer}' wurde bereits erstellt und versendet.\n\nEin Überschreiben oder Ändern ist aus GoBD-Gründen (Unveränderbarkeit) nicht zulässig.\n\nDatei: {zielDatei}")]); ZeigeUeberPdc(f); }); return; }
-      if (!weiter) return;
+      if (File.Exists(zielDatei)) { Log($"GoBD-Sperre: {zielDatei}"); ZeigeFehler("GoBD – Rechnung bereits versendet", "GoBD-Schutz", $"Die Rechnung '{dbR.RechnungsNummer}' wurde bereits erstellt und versendet.\n\nEin Überschreiben oder Ändern ist aus GoBD-Gründen (Unveränderbarkeit) nicht zulässig.\n\nDatei: {zielDatei}"); return; }
       byte[] xmlBytes = PdfRechnungsService.ErzeugeXRechnungBytes(dbR, pdfDaten);
       string versandDir = Path.Combine(tempDir, "xr_versand"); Directory.CreateDirectory(versandDir); fertigPdf = Path.Combine(versandDir, zielName);
       PdfRechnungsService.BetteXmlInPdfEin(kopie, fertigPdf, xmlBytes);
@@ -869,19 +856,35 @@ internal static class Program {
         using var m = new MailProxyDialog(dbR.KundenEmail.Trim(), dbR.KundenEmails, betreff, text, fertigPdf, zielDatei, ErmittleSperre);
         ZeigeUeberPdc(m); Log(m.WurdeGesendet ? "E-Mail gesendet." : "Abbruch im Mail-Dialog.");
       });
-    } catch (Exception ex) { Log($"Fehler: {ex}"); AufUiThread(() => { try { using var f = new FehlerDialog("Unerwarteter Fehler", [new FehlerEintrag("Exception", $"{ex.Message}{Environment.NewLine}{Environment.NewLine}Aufrufkette:{Environment.NewLine}{ex}")]); if (_vorschauHwnd != IntPtr.Zero && IsWindow(_vorschauHwnd)) ZeigeUeberPdc(f); else f.ShowDialog(); } catch { } }); }
-    finally {
-      MapiProxyManager.StelleMapiProxySicher(false);
-      if (!string.IsNullOrEmpty(rgNrLock)) _aktivRgNr.TryRemove(rgNrLock, out _);
-      if (!string.IsNullOrEmpty(kopie)) try { File.Delete(kopie); } catch { }
-      if (!string.IsNullOrEmpty(fertigPdf)) try { File.Delete(fertigPdf); } catch { }
-      try { File.Delete(pfad); } catch { }
-      _aktiv.TryRemove(pfad, out _);
+    } catch (Exception ex) { Log($"Fehler: {ex}"); ZeigeFehler("Unerwarteter Fehler", "Exception", $"{ex.Message}{Environment.NewLine}{Environment.NewLine}Aufrufkette:{Environment.NewLine}{ex}"); }
+    finally { MapiProxyManager.StelleMapiProxySicher(false); if (!string.IsNullOrEmpty(rgNrLock)) _aktivRgNr.TryRemove(rgNrLock, out _); if (!string.IsNullOrEmpty(kopie)) try { File.Delete(kopie); } catch { } if (!string.IsNullOrEmpty(fertigPdf)) try { File.Delete(fertigPdf); } catch { } try { File.Delete(pfad); } catch { } _aktiv.TryRemove(pfad, out _); }
+  }
+  static void ZeigeFehler(string titel, string quelle, string meldung) {
+    AufUiThread(() => {
+      try {
+        using var f = new FehlerDialog(titel, [new FehlerEintrag(quelle, meldung)]);
+        IntPtr vh = ErmittlePdcFenster();
+        if (vh != IntPtr.Zero) ZeigeUeberPdc(f, vh);
+        else { f.TopMost = true; f.StartPosition = FormStartPosition.CenterScreen; f.ShowDialog(); }
+      } catch (Exception ex) { Log($"ZeigeFehler-Exception: {ex.Message}"); }
+    });
+  }
+  static IntPtr ErmittlePdcFenster() {
+    if (_vorschauHwnd != IntPtr.Zero && IsWindow(_vorschauHwnd) && IsWindowVisible(_vorschauHwnd)) return _vorschauHwnd;
+    IntPtr fg = GetForegroundWindow();
+    if (fg != IntPtr.Zero && IsWindowVisible(fg)) {
+      GetWindowThreadProcessId(fg, out uint pid);
+      try { using var p = Process.GetProcessById((int)pid); if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase)) return FindeTopFensterMitSystemButtons(fg); } catch { }
     }
+    foreach (var p in Process.GetProcesses()) {
+      try { if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase) && p.MainWindowHandle != IntPtr.Zero && IsWindowVisible(p.MainWindowHandle)) return p.MainWindowHandle; }
+      catch { } finally { p.Dispose(); }
+    }
+    return IntPtr.Zero;
   }
   static void AufUiThread(Action a) { if (_uiCtx == null) { a(); return; } using var d = new ManualResetEventSlim(false); _uiCtx.Post(_ => { try { a(); } finally { d.Set(); } }, null); d.Wait(); }
   public static void HolePdcKetteNachVorne(Form? dlg = null) { if (dlg != null && !dlg.IsDisposed && dlg.Visible) { SetWindowPos(dlg.Handle, IntPtr.Zero, 0, 0, 0, 0, 0x0043); BringWindowToTop(dlg.Handle); SetForegroundWindow(dlg.Handle); dlg.Activate(); } }
-  static DialogResult ZeigeUeberPdc(Form dlg) { if (_vorschauHwnd == IntPtr.Zero || !IsWindow(_vorschauHwnd) || !IsWindowVisible(_vorschauHwnd)) throw new InvalidOperationException($"Druckvorschau-Handle ungueltig (_vorschauHwnd=0x{_vorschauHwnd.ToInt64():X})."); IntPtr vh = _vorschauHwnd; var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080); int cx = wa.Left + wa.Width / 2, cy = wa.Top + wa.Height / 2; if (GetWindowRect(vh, out RECT r) && (r.Right - r.Left) > 200) { cx = (r.Left + r.Right) / 2; cy = (r.Top + r.Bottom) / 2; } var pos = new Point(Math.Max(20, cx - dlg.Width / 2), Math.Max(20, cy - dlg.Height / 2)); dlg.StartPosition = FormStartPosition.Manual; dlg.ShowInTaskbar = false; var tmr = new System.Windows.Forms.Timer { Interval = 120 }; tmr.Tick += (_, _) => { if (dlg.IsDisposed || !dlg.Visible) return; if (!IsWindow(vh) || !IsWindowVisible(vh)) { dlg.DialogResult = DialogResult.Cancel; dlg.Close(); return; } GetWindowThreadProcessId(GetForegroundWindow(), out uint fgPid); try { using var fg = Process.GetProcessById((int)fgPid); if (fg.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase)) HolePdcKetteNachVorne(dlg); } catch { } }; dlg.Load += (_, _) => { dlg.Location = pos; SetOwner(dlg.Handle, vh); tmr.Start(); }; dlg.Shown += (_, _) => { if (!dlg.IsDisposed && dlg.Visible) { dlg.Location = pos; HolePdcKetteNachVorne(dlg); } }; dlg.FormClosed += (_, _) => tmr.Dispose(); return dlg.ShowDialog(); }
+  static DialogResult ZeigeUeberPdc(Form dlg, IntPtr? zielHwnd = null) { IntPtr vh = zielHwnd ?? ErmittlePdcFenster(); if (vh == IntPtr.Zero || !IsWindow(vh) || !IsWindowVisible(vh)) throw new InvalidOperationException($"Druckvorschau-Handle ungueltig (_vorschauHwnd=0x{vh.ToInt64():X})."); var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080); int cx = wa.Left + wa.Width / 2, cy = wa.Top + wa.Height / 2; if (GetWindowRect(vh, out RECT r) && (r.Right - r.Left) > 200) { cx = (r.Left + r.Right) / 2; cy = (r.Top + r.Bottom) / 2; } var pos = new Point(Math.Max(20, cx - dlg.Width / 2), Math.Max(20, cy - dlg.Height / 2)); dlg.StartPosition = FormStartPosition.Manual; dlg.ShowInTaskbar = false; var tmr = new System.Windows.Forms.Timer { Interval = 120 }; tmr.Tick += (_, _) => { if (dlg.IsDisposed || !dlg.Visible) return; if (!IsWindow(vh) || !IsWindowVisible(vh)) { dlg.DialogResult = DialogResult.Cancel; dlg.Close(); return; } GetWindowThreadProcessId(GetForegroundWindow(), out uint fgPid); try { using var fg = Process.GetProcessById((int)fgPid); if (fg.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase)) HolePdcKetteNachVorne(dlg); } catch { } }; dlg.Load += (_, _) => { dlg.Location = pos; SetOwner(dlg.Handle, vh); tmr.Start(); }; dlg.Shown += (_, _) => { if (!dlg.IsDisposed && dlg.Visible) { dlg.Location = pos; HolePdcKetteNachVorne(dlg); } }; dlg.FormClosed += (_, _) => tmr.Dispose(); return dlg.ShowDialog(); }
   static IntPtr FindeTopFensterMitSystemButtons(IntPtr s) { IntPtr c = s; for (int i = 0; i < 20 && c != IntPtr.Zero; i++) { int st = GetWindowLong(c, -16); if ((st & 0x00C00000) == 0x00C00000 && (st & 0x00080000) != 0 && (st & 0x00030000) != 0) return c; c = GetAncestor(c, 1); } return GetAncestor(s, 2); }
   static void UeberwachePdcKlicks() { _mouseHookProc = (n, w, l) => { if (n >= 0 && w == (IntPtr)0x0202) { var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(l); IntPtr h = WindowFromPoint(info.pt); if (h != IntPtr.Zero) { GetWindowThreadProcessId(h, out uint pid); try { using var p = Process.GetProcessById((int)pid); if (p.ProcessName.Contains("PDC", StringComparison.OrdinalIgnoreCase)) { IntPtr top = FindeTopFensterMitSystemButtons(h); if (top != IntPtr.Zero) _vorschauHwnd = top; } } catch { } } } return CallNextHookEx(IntPtr.Zero, n, w, l); }; SetWindowsHookEx(14, _mouseHookProc, GetModuleHandle(null), 0); Application.Run(); }
   public static void SendeMailUeberOutlook(string an, string betreff, string body, string anhangPfad) { Type? t = Type.GetTypeFromProgID("Outlook.Application"); if (t == null) throw new InvalidOperationException("Microsoft Outlook ist nicht installiert."); dynamic app = Activator.CreateInstance(t)!; dynamic mail = app.CreateItem(0); mail.To = an; mail.Subject = betreff; mail.Body = body; if (!string.IsNullOrWhiteSpace(anhangPfad) && File.Exists(anhangPfad)) mail.Attachments.Add(anhangPfad); mail.Send(); }
